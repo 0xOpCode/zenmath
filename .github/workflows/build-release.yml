@@ -68,13 +68,19 @@ jobs:
       - name: Run build_runner (Code Generation)
         run: flutter pub run build_runner build --delete-conflicting-outputs
 
+      - name: Run Flutter Tests
+        run: flutter test --no-pub
+
       - name: Build APK
         env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/release.jks
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+          fi
           flutter build apk --release --no-tree-shake-icons --no-pub
 
       - name: Create Release and Upload APK
