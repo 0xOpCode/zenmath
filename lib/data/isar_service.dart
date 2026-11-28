@@ -21,4 +21,11 @@ class IsarService {
     }
     return Future.value(Isar.getInstance());
   }
+
+  Future<void> clearAllData() async {
+    final isar = await db;
+    await isar.writeTxn(() async {
+      await isar.clear();
+    });
+  }
 }

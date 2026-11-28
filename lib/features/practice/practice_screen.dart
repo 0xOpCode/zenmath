@@ -3,81 +3,135 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/models/question_item.dart';
 import '../../core/theme/zen_design_tokens.dart';
 import '../../core/theme/zen_spacing.dart';
-import '../../core/widgets/zen_scaffold.dart';
-import '../../core/widgets/zen_numpad.dart';
+import '../../core/theme/zen_typography.dart';
 import '../../core/utils/animations.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/zen_button.dart';
+import '../../core/widgets/zen_numpad.dart';
+import '../../core/widgets/zen_progress_line.dart';
+import '../../core/widgets/zen_scaffold.dart';
 import '../../providers/progress_provider.dart';
-import '../../providers/streak_provider.dart';
+import '../../providers/settings_provider.dart';
 
 class PracticeScreen extends ConsumerStatefulWidget {
   final String topic;
   final String difficulty;
   final bool isTimed;
+  final String mode;
 
   const PracticeScreen({
-    super.key, 
-    required this.topic, 
-    required this.difficulty, 
+    super.key,
+    required this.topic,
+    required this.difficulty,
     this.isTimed = false,
+    this.mode = 'standard',
   });
 
   @override
   ConsumerState<PracticeScreen> createState() => _PracticeScreenState();
 }
 
-class _PracticeScreenState extends ConsumerState<PracticeScreen> with TickerProviderStateMixin {
+class _PracticeScreenState extends ConsumerState<PracticeScreen>
+    with TickerProviderStateMixin {
   final Random _random = Random();
-  late int answer;
-  String questionText = '';
-  String userInput = '';
-  int currentQuestionIndex = 0;
-  int score = 0;
-  final int totalQuestions = 10;
-  
-  // Feedback state
-  Color _feedbackColor = Colors.transparent;
-  
-  // Timer state
+  final Stopwatch _sessionStopwatch = Stopwatch();
+  final Stopwatch _questionStopwatch = Stopwatch();
+
+  late List<QuestionItem> _dailyQuestions;
+  late QuestionItem _currentQuestion;
+  final List<SessionQuestionResult> _results = [];
+
+  String _userInput = '';
+  int _currentQuestionIndex = 0;
+  int _score = 0;
+  int _questionsAttempted = 0;
+  late int _totalQuestions;
+
+  bool _isPaused = false;
+  bool _showHint = false;
+  bool _isEvaluating = false;
+  bool? _lastCorrect;
+
   Timer? _timer;
-  int timeLeft = 60;
-  
-  // Animation controllers
+  int _timeLeft = 60;
+
   late AnimationController _shakeController;
   late Animation<double> _shakeAnimation;
 
   @override
   void initState() {
     super.initState();
+    final settings = ref.read(settingsProvider);
+    _totalQuestions =
+        widget.mode == 'daily' ? 10 : settings.questionCount;
+
+    if (widget.mode == 'daily') {
+      _dailyQuestions = QuestionGenerator.generateDailyChallenge(
+        DateTime.now(),
+        count: 10,
+      );
+    } else {
+      _dailyQuestions = const [];
+    }
+
     _shakeController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 400),
+      duration: const Duration(milliseconds: 300),
     );
-    
-    // Spring-like shake physics
+
     _shakeAnimation = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween<double>(begin: 0.0, end: -12.0).chain(CurveTween(curve: Curves.easeOutCubic)), weight: 1),
-      TweenSequenceItem(tween: Tween<double>(begin: -12.0, end: 12.0).chain(CurveTween(curve: Curves.easeInOutSine)), weight: 2),
-      TweenSequenceItem(tween: Tween<double>(begin: 12.0, end: -8.0).chain(CurveTween(curve: Curves.easeInOutSine)), weight: 2),
-      TweenSequenceItem(tween: Tween<double>(begin: -8.0, end: 4.0).chain(CurveTween(curve: Curves.easeInOutSine)), weight: 2),
-      TweenSequenceItem(tween: Tween<double>(begin: 4.0, end: 0.0).chain(CurveTween(curve: Curves.easeOutCubic)), weight: 1),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.0, end: -8.0)
+            .chain(CurveTween(curve: ZenAnimations.easeOutEditorial)),
+        weight: 1,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: -8.0, end: 8.0),
+        weight: 2,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 8.0, end: -4.0),
+        weight: 2,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: -4.0, end: 0.0)
+            .chain(CurveTween(curve: ZenAnimations.easeOutEditorial)),
+        weight: 1,
+      ),
     ]).animate(_shakeController);
 
-    _generateQuestion();
+    _loadNextQuestion();
+    _sessionStopwatch.start();
     if (widget.isTimed) {
       _startTimer();
     }
   }
 
   void _startTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (timeLeft > 0) {
-        setState(() => timeLeft--);
+      if (_isPaused) return;
+      if (_timeLeft > 0) {
+        setState(() => _timeLeft--);
       } else {
         _timer?.cancel();
         _finishSession();
+      }
+    });
+  }
+
+  void _togglePause() {
+    setState(() {
+      _isPaused = !_isPaused;
+      if (_isPaused) {
+        _sessionStopwatch.stop();
+        _questionStopwatch.stop();
+      } else {
+        _sessionStopwatch.start();
+        _questionStopwatch.start();
       }
     });
   }
@@ -86,297 +140,424 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> with TickerProv
   void dispose() {
     _timer?.cancel();
     _shakeController.dispose();
+    _sessionStopwatch.stop();
+    _questionStopwatch.stop();
     super.dispose();
   }
 
-  void _generateQuestion() {
-    String currentTopic = widget.topic;
-    if (currentTopic == 'Mixed') {
-      List<String> all = ['Addition', 'Subtraction', 'Multiplication', 'Division', 'Percentages', 'Fractions', 'Decimals', 'Algebra'];
-      currentTopic = all[_random.nextInt(all.length)];
+  void _loadNextQuestion() {
+    if (widget.mode == 'daily' &&
+        _currentQuestionIndex < _dailyQuestions.length) {
+      _currentQuestion = _dailyQuestions[_currentQuestionIndex];
+    } else {
+      _currentQuestion = QuestionGenerator.generate(
+        topic: widget.topic,
+        difficulty: widget.difficulty,
+        random: _random,
+      );
     }
-    
-    int maxNum = widget.difficulty == 'easy' ? 10 : (widget.difficulty == 'medium' ? 50 : 100);
-    
-    if (currentTopic == 'Addition') {
-      int n1 = _random.nextInt(maxNum) + 1;
-      int n2 = _random.nextInt(maxNum) + 1;
-      answer = n1 + n2;
-      questionText = '$n1 + $n2';
-    } else if (currentTopic == 'Subtraction') {
-      int n1 = _random.nextInt(maxNum) + maxNum;
-      int n2 = _random.nextInt(maxNum) + 1;
-      answer = n1 - n2;
-      questionText = '$n1 - $n2';
-    } else if (currentTopic == 'Multiplication') {
-      int mulMax = widget.difficulty == 'easy' ? 5 : (widget.difficulty == 'medium' ? 10 : 20);
-      int n1 = _random.nextInt(mulMax) + 1;
-      int n2 = _random.nextInt(mulMax) + 1;
-      answer = n1 * n2;
-      questionText = '$n1 × $n2';
-    } else if (currentTopic == 'Division') {
-      int divMax = widget.difficulty == 'easy' ? 5 : (widget.difficulty == 'medium' ? 10 : 20);
-      int n2 = _random.nextInt(divMax) + 1;
-      answer = _random.nextInt(divMax) + 1;
-      int n1 = n2 * answer;
-      questionText = '$n1 ÷ $n2';
-    } else if (currentTopic == 'Percentages') {
-      List<int> percs = widget.difficulty == 'easy' ? [10, 50] : (widget.difficulty == 'medium' ? [20, 25, 50] : [5, 15, 75]);
-      int perc = percs[_random.nextInt(percs.length)];
-      int multiplier = _random.nextInt(10) + 1;
-      int n2 = multiplier * 20 * (widget.difficulty == 'hard' ? 5 : 1);
-      answer = (n2 * perc) ~/ 100;
-      questionText = '$perc% of $n2';
-    } else if (currentTopic == 'Fractions') {
-      List<int> denoms = widget.difficulty == 'easy' ? [2] : (widget.difficulty == 'medium' ? [3, 4] : [5, 8]);
-      int denom = denoms[_random.nextInt(denoms.length)];
-      int num = _random.nextInt(denom - 1) + 1;
-      int multiplier = _random.nextInt(10) + 1;
-      int n2 = multiplier * denom * (widget.difficulty == 'hard' ? 2 : 1);
-      answer = (n2 * num) ~/ denom;
-      questionText = '$num/$denom of $n2';
-    } else if (currentTopic == 'Decimals') {
-      int whole1 = _random.nextInt(10) + 1;
-      int whole2 = _random.nextInt(10) + 1;
-      int dec1 = _random.nextInt(9) + 1;
-      int dec2 = 10 - dec1;
-      double d1 = whole1 + (dec1 / 10);
-      double d2 = whole2 + (dec2 / 10);
-      answer = whole1 + whole2 + 1;
-      questionText = '${d1.toStringAsFixed(1)} + ${d2.toStringAsFixed(1)}';
-    } else { // Algebra
-      int type = _random.nextInt(2);
-      if (type == 0) {
-        int a = _random.nextInt(maxNum) + 1;
-        answer = _random.nextInt(maxNum) + 1;
-        int b = answer + a;
-        questionText = 'x + $a = $b';
-      } else {
-        int a = _random.nextInt(10) + 2;
-        answer = _random.nextInt(10) + 2;
-        int b = a * answer;
-        questionText = '${a}x = $b';
-      }
-    }
+    _userInput = '';
+    _lastCorrect = null;
+    _isEvaluating = false;
+    _showHint = false;
+    _questionStopwatch
+      ..reset()
+      ..start();
   }
 
   void _onNumber(int num) {
-    if (userInput.length < 5) {
-      setState(() {
-        userInput += num.toString();
-        _feedbackColor = Colors.transparent;
-      });
-      if (userInput.length == answer.toString().length) {
-        _onSubmit();
-      }
+    if (_isPaused || _isEvaluating) return;
+    if (_userInput.length >= 6) return;
+
+    setState(() {
+      _userInput += num.toString();
+    });
+
+    final autoAdvance = ref.read(settingsProvider).autoAdvanceOnCorrect;
+    if (autoAdvance && _userInput == _currentQuestion.answer.toString()) {
+      _submitAnswer();
     }
   }
 
   void _onDelete() {
-    if (userInput.isNotEmpty) {
+    if (_isPaused || _isEvaluating) return;
+    if (_userInput.isNotEmpty) {
       setState(() {
-        userInput = userInput.substring(0, userInput.length - 1);
-        _feedbackColor = Colors.transparent;
+        _userInput = _userInput.substring(0, _userInput.length - 1);
       });
     }
   }
 
-  void _onSubmit() {
-    if (userInput.isEmpty) return;
+  void _submitAnswer({bool skipped = false}) {
+    if (_isPaused || _isEvaluating) return;
+    if (!skipped && _userInput.isEmpty) return;
 
-    final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
-    int parsedInput = int.parse(userInput);
-    bool isCorrect = parsedInput == answer;
+    _questionStopwatch.stop();
+    final elapsedMs = _questionStopwatch.elapsedMilliseconds;
+    final int? parsed = skipped ? null : int.tryParse(_userInput);
+    final bool isCorrect = !skipped && parsed == _currentQuestion.answer;
 
     setState(() {
-      _feedbackColor = isCorrect ? tokens.success : tokens.error;
+      _isEvaluating = true;
+      _lastCorrect = isCorrect;
+      _questionsAttempted++;
+      if (isCorrect) {
+        _score++;
+      }
+      _results.add(
+        SessionQuestionResult(
+          topic: _currentQuestion.topic,
+          prompt: _currentQuestion.prompt,
+          correctAnswer: _currentQuestion.answer,
+          userAnswer: parsed,
+          isCorrect: isCorrect,
+          elapsedMs: elapsedMs,
+        ),
+      );
     });
 
     if (isCorrect) {
-      score++;
       ZenHaptics.medium();
     } else {
       ZenHaptics.heavy();
-      _shakeController.forward(from: 0);
+      final reduceMotion = ZenAnimations.shouldReduceMotion(
+        context,
+        animationsEnabled: ref.read(settingsProvider).animationsEnabled,
+      );
+      if (!reduceMotion) {
+        _shakeController.forward(from: 0);
+      }
     }
 
-    int delayMs = isCorrect ? 50 : 400;
+    final delayMs = isCorrect ? 280 : 650;
     Future.delayed(Duration(milliseconds: delayMs), () {
       if (!mounted) return;
-      if (widget.isTimed || currentQuestionIndex < totalQuestions - 1) {
-        setState(() {
-          currentQuestionIndex++;
-          _generateQuestion();
-          userInput = '';
-          _feedbackColor = Colors.transparent;
-        });
-      } else {
+      _currentQuestionIndex++;
+      if (!widget.isTimed && _currentQuestionIndex >= _totalQuestions) {
         _finishSession();
+      } else {
+        setState(() {
+          _loadNextQuestion();
+        });
       }
     });
   }
 
-  void _finishSession() async {
-    if (!mounted) return;
-    int answered = widget.isTimed ? max(currentQuestionIndex, score) : totalQuestions;
-    await ref.read(progressProvider).saveSession(
+  Future<void> _finishSession() async {
+    _timer?.cancel();
+    _sessionStopwatch.stop();
+    _questionStopwatch.stop();
+
+    final attempted = _questionsAttempted;
+    final durationSeconds = (_sessionStopwatch.elapsedMilliseconds / 1000).round();
+    final progressService = ref.read(progressProvider);
+
+    await progressService.saveSession(
       widget.topic,
       widget.difficulty,
-      score,
-      answered,
+      _score,
+      attempted,
+      durationSeconds: durationSeconds,
+      mode: widget.mode,
     );
-    ref.invalidate(streakProvider);
-    ref.invalidate(xpProvider);
-    ref.invalidate(weeklyProgressProvider);
+
+    if (widget.mode == 'daily') {
+      await progressService.markDailyChallengeCompleted(DateTime.now());
+    }
+
     if (!mounted) return;
-    context.pushReplacement('/results', extra: {
-      'topic': widget.topic,
-      'difficulty': widget.difficulty,
-      'score': score,
-      'totalQuestions': answered,
-    });
+    context.go(
+      '/results',
+      extra: {
+        'topic': widget.topic,
+        'difficulty': widget.difficulty,
+        'score': _score,
+        'totalQuestions': attempted,
+        'durationSeconds': durationSeconds,
+        'mode': widget.mode,
+        'resultsList': _results,
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
-    
+    final double progress = widget.isTimed
+        ? (_timeLeft / 60.0).clamp(0.0, 1.0)
+        : (_totalQuestions > 0
+            ? (_currentQuestionIndex / _totalQuestions).clamp(0.0, 1.0)
+            : 0.0);
+
+    final Color underlineColor = _lastCorrect == null
+        ? tokens.borderStrong
+        : (_lastCorrect! ? tokens.success : tokens.error);
+
+    final double underlineThickness = _lastCorrect == null ? 1.0 : 2.0;
+
     return ZenScaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.close_rounded, color: tokens.textSecondary),
-          onPressed: () => context.pop(),
-        ),
-        title: Container(
-          padding: const EdgeInsets.symmetric(horizontal: ZenSpacing.md, vertical: ZenSpacing.xs),
-          decoration: BoxDecoration(
-            color: tokens.surfaceVariant,
-            borderRadius: ZenRadii.fullRadius,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.isTimed) ...[
-                Icon(Icons.timer_rounded, color: tokens.primary, size: 16),
-                const SizedBox(width: ZenSpacing.xs),
-                Text(
-                  '$timeLeft s', 
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: timeLeft <= 10 ? tokens.error : tokens.textPrimary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(width: ZenSpacing.md),
-              ],
-              if (!widget.isTimed) ...[
-                Text(
-                  '${currentQuestionIndex + 1} / $totalQuestions', 
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: tokens.textPrimary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(width: ZenSpacing.md),
-              ],
-              Icon(Icons.check_circle_rounded, color: tokens.success, size: 16),
-              const SizedBox(width: 4),
-              Text('$score', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: tokens.textPrimary)),
-              const SizedBox(width: ZenSpacing.sm),
-              Icon(Icons.cancel_rounded, color: tokens.error, size: 16),
-              const SizedBox(width: 4),
-              Text('${currentQuestionIndex - score}', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: tokens.textPrimary)),
-            ],
-          ),
-        ),
-        centerTitle: true,
-      ),
       body: SafeArea(
-        child: Column(
+        child: Stack(
           children: [
-            Expanded(
-              child: Center(
-                child: AnimatedBuilder(
-                  animation: _shakeAnimation,
-                  builder: (context, child) {
-                    return Transform.translate(
-                      offset: Offset(_shakeAnimation.value, 0),
-                      child: child,
-                    );
-                  },
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+            Column(
+              children: [
+                // Top 2px terracotta progress rule
+                ZenProgressLine(
+                  progress: progress,
+                  height: 2.0,
+                ),
+                // Header
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ZenSpacing.lg,
+                    vertical: ZenSpacing.sm,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 100),
-                        transitionBuilder: (Widget child, Animation<double> animation) {
-                          return FadeTransition(
-                            opacity: animation,
-                            child: ScaleTransition(
-                              scale: Tween<double>(begin: 0.95, end: 1.0).animate(
-                                CurvedAnimation(parent: animation, curve: Curves.easeOut)
-                              ),
-                              child: child,
-                            ),
-                          );
-                        },
+                      IconButton(
+                        onPressed: () => context.pop(),
+                        icon: Icon(Icons.close_rounded, color: tokens.textSecondary),
+                        tooltip: 'Close',
+                      ),
+                      // Mono status pill
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: ZenSpacing.md,
+                          vertical: ZenSpacing.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.surface,
+                          borderRadius: ZenRadii.fullRadius,
+                          border: Border.all(color: tokens.border, width: 1),
+                        ),
                         child: Text(
-                          questionText,
-                          key: ValueKey<int>(currentQuestionIndex),
-                          style: TextStyle(
-                            fontFamily: 'Outfit',
-                            fontWeight: FontWeight.w700,
-                            fontSize: questionText.length > 8 ? 56 : 72,
-                            color: tokens.textPrimary,
-                            height: 1.1,
+                          widget.isTimed
+                              ? '${_timeLeft}S  ·  SCORE $_score'
+                              : '${(_currentQuestionIndex + 1).clamp(1, _totalQuestions).toString().padLeft(2, '0')} / ${_totalQuestions.toString().padLeft(2, '0')}  ·  $_score',
+                          style: ZenTypography.tabular(
+                            ZenTypography.monoEyebrow(tokens.textPrimary),
                           ),
-                          textAlign: TextAlign.center,
                         ),
                       ),
-                      const SizedBox(height: ZenSpacing.xxl),
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 100),
-                        curve: ZenAnimations.easeOutUI,
-                        padding: const EdgeInsets.symmetric(horizontal: ZenSpacing.xxl, vertical: ZenSpacing.md),
-                        decoration: BoxDecoration(
-                          color: _feedbackColor == Colors.transparent 
-                              ? Colors.transparent 
-                              : _feedbackColor.withOpacity(0.1),
-                          borderRadius: ZenRadii.lgRadius,
-                          border: Border.all(
-                            color: _feedbackColor == Colors.transparent 
-                                ? Colors.transparent 
-                                : _feedbackColor.withOpacity(0.3),
-                            width: 2,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            onPressed: () {
+                              setState(() => _showHint = !_showHint);
+                            },
+                            icon: Icon(
+                              _showHint
+                                  ? Icons.lightbulb_rounded
+                                  : Icons.lightbulb_outline_rounded,
+                              color: _showHint ? tokens.primary : tokens.textSecondary,
+                            ),
+                            tooltip: 'Hint',
                           ),
-                        ),
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 50),
-                          child: Text(
-                            userInput.isEmpty ? '?' : userInput,
-                            key: ValueKey<String>(userInput),
-                            style: TextStyle(
-                              fontFamily: 'Outfit',
-                              fontWeight: FontWeight.w600,
-                              fontSize: 48,
-                              color: userInput.isEmpty ? tokens.textTertiary : tokens.primary,
+                          IconButton(
+                            onPressed: _togglePause,
+                            icon: Icon(
+                              Icons.pause_rounded,
+                              color: tokens.textSecondary,
+                            ),
+                            tooltip: 'Pause',
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Center Stage
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(horizontal: ZenSpacing.xl),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${_currentQuestion.topic.toUpperCase()}  ·  ${widget.difficulty.toUpperCase()}',
+                            style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                          ),
+                          const SizedBox(height: ZenSpacing.lg),
+                          AnimatedBuilder(
+                            animation: _shakeAnimation,
+                            builder: (context, child) {
+                              return Transform.translate(
+                                offset: Offset(_shakeAnimation.value, 0),
+                                child: child,
+                              );
+                            },
+                            child: Text(
+                              _currentQuestion.prompt,
+                              textAlign: TextAlign.center,
+                              style: ZenTypography.displayHero(tokens.textPrimary),
                             ),
                           ),
+                          const SizedBox(height: ZenSpacing.lg),
+                          // Answer underline display
+                          Container(
+                            constraints: const BoxConstraints(minWidth: 160),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: ZenSpacing.lg,
+                              vertical: ZenSpacing.xs,
+                            ),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: underlineColor,
+                                  width: underlineThickness,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              _userInput.isEmpty ? ' ' : _userInput,
+                              textAlign: TextAlign.center,
+                              style: ZenTypography.tabular(
+                                Theme.of(context)
+                                    .textTheme
+                                    .displayMedium!
+                                    .copyWith(
+                                      color: _lastCorrect == null
+                                          ? tokens.textPrimary
+                                          : (_lastCorrect!
+                                              ? tokens.success
+                                              : tokens.error),
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                              ),
+                            ),
+                          ),
+                          if (_lastCorrect == false) ...[
+                            const SizedBox(height: ZenSpacing.sm),
+                            Text(
+                              '= ${_currentQuestion.answer}',
+                              style: ZenTypography.tabular(
+                                ZenTypography.monoEyebrow(tokens.success),
+                              ),
+                            ),
+                          ],
+                          if (_showHint) ...[
+                            const SizedBox(height: ZenSpacing.lg),
+                            Container(
+                              padding: const EdgeInsets.all(ZenSpacing.md),
+                              decoration: BoxDecoration(
+                                color: tokens.surface,
+                                borderRadius: ZenRadii.mdRadius,
+                                border: Border.all(color: tokens.border, width: 1),
+                              ),
+                              child: Text(
+                                _currentQuestion.hint,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(color: tokens.textSoft),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Submit / Skip Action Row
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ZenSpacing.xl,
+                    vertical: ZenSpacing.xs,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ZenButton(
+                          label: 'Skip',
+                          variant: ZenButtonVariant.secondary,
+                          onPressed: () => _submitAnswer(skipped: true),
+                        ),
+                      ),
+                      const SizedBox(width: ZenSpacing.md),
+                      Expanded(
+                        flex: 2,
+                        child: ZenButton(
+                          label: 'Submit',
+                          variant: ZenButtonVariant.primary,
+                          onPressed: _userInput.isEmpty
+                              ? null
+                              : () => _submitAnswer(),
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
+
+                // Numpad
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    ZenSpacing.lg,
+                    ZenSpacing.xs,
+                    ZenSpacing.lg,
+                    ZenSpacing.md,
+                  ),
+                  child: ZenNumPad(
+                    onNumber: _onNumber,
+                    onDelete: _onDelete,
+                  ),
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: ZenSpacing.sm, vertical: ZenSpacing.md),
-              child: ZenNumPad(
-                onNumber: _onNumber,
-                onDelete: _onDelete,
+
+            // Pause Overlay
+            if (_isPaused)
+              Positioned.fill(
+                child: Container(
+                  color: tokens.background.withOpacity(0.96),
+                  padding: const EdgeInsets.all(ZenSpacing.xxl),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 400),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'SESSION PAUSED',
+                            textAlign: TextAlign.center,
+                            style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                          ),
+                          const SizedBox(height: ZenSpacing.xs),
+                          Text(
+                            widget.topic,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context)
+                                .textTheme
+                                .displayMedium
+                                ?.copyWith(
+                                  color: tokens.textPrimary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                          ),
+                          const SizedBox(height: ZenSpacing.xxl),
+                          ZenButton(
+                            label: 'Resume',
+                            variant: ZenButtonVariant.primary,
+                            onPressed: _togglePause,
+                          ),
+                          const SizedBox(height: ZenSpacing.md),
+                          ZenButton(
+                            label: 'End Session',
+                            variant: ZenButtonVariant.secondary,
+                            onPressed: () => context.pop(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
           ],
         ),
       ),
