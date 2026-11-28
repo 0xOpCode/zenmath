@@ -103,7 +103,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         ),
         const SizedBox(height: ZenSpacing.xs),
         Text(
-          'MENTAL ARITHMETIC STUDIO',
+          'MENTAL ARITHMETIC',
           style: ZenTypography.monoEyebrow(tokens.textSecondary),
         ),
       ],

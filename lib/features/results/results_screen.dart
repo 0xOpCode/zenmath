@@ -179,7 +179,7 @@ class ResultsScreen extends ConsumerWidget {
                         if (bestStreak > 1) ...[
                           const SizedBox(height: ZenSpacing.md),
                           Text(
-                            'BEST SESSION STREAK: $bestStreak IN A ROW',
+                            'BEST STREAK: $bestStreak',
                             textAlign: TextAlign.center,
                             style: ZenTypography.tabular(
                               ZenTypography.monoEyebrow(tokens.textSecondary),
@@ -190,7 +190,7 @@ class ResultsScreen extends ConsumerWidget {
                         if (resultsList.isNotEmpty) ...[
                           const SizedBox(height: ZenSpacing.xxl),
                           Text(
-                            'QUESTION LEDGER',
+                            'QUESTIONS',
                             style: ZenTypography.monoEyebrow(tokens.textSecondary),
                           ),
                           const SizedBox(height: ZenSpacing.sm),
@@ -299,7 +299,7 @@ class ResultsScreen extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: ZenButton(
-                          label: 'Back to Desk',
+                          label: 'Home',
                           variant: ZenButtonVariant.secondary,
                           onPressed: () => context.go('/play'),
                         ),

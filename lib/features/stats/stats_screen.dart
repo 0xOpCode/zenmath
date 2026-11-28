@@ -50,12 +50,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                   sliver: SliverList(
                     delegate: SliverChildListDelegate([
                       Text(
-                        'ANALYTICS',
+                        'PROGRESS',
                         style: ZenTypography.monoEyebrow(tokens.textSecondary),
                       ),
                       const SizedBox(height: ZenSpacing.xs),
                       Text(
-                        'Statistics',
+                        'Stats',
                         style:
                             Theme.of(context).textTheme.displayMedium?.copyWith(
                                   color: tokens.textPrimary,
@@ -128,7 +128,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'CONSISTENCY',
+          'ACTIVITY',
           style: ZenTypography.monoEyebrow(tokens.textSecondary),
         ),
         const SizedBox(height: ZenSpacing.xs),
@@ -340,12 +340,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'ACCURACY TREND',
+          'ACCURACY',
           style: ZenTypography.monoEyebrow(tokens.textSecondary),
         ),
         const SizedBox(height: ZenSpacing.xs),
         Text(
-          'Session Precision',
+          'Recent Sessions',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: tokens.textPrimary,
               ),
@@ -464,7 +464,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     if (chartData.isEmpty) {
       return Center(
         child: Text(
-          'Not enough points to plot.',
+          'Need at least 2 sessions to plot.',
           style: TextStyle(color: tokens.textSecondary),
         ),
       );
@@ -564,7 +564,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         ),
         const SizedBox(height: ZenSpacing.xs),
         Text(
-          'By Discipline',
+          'By Topic',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: tokens.textPrimary,
               ),
@@ -576,7 +576,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               return ZenCard(
                 padding: const EdgeInsets.all(ZenSpacing.lg),
                 child: Text(
-                  'Topic mastery will appear after your first completed session.',
+                  'Practice a topic to see accuracy here.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: tokens.textSecondary,
                       ),

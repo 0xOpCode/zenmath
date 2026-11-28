@@ -29,7 +29,7 @@ class PlayScreen extends ConsumerWidget {
 
   String _getEditionEyebrow() {
     final now = DateTime.now();
-    return '${DateFormat('EEEE, MMM d').format(now).toUpperCase()} · STUDIO';
+    return DateFormat('EEEE, MMM d').format(now).toUpperCase();
   }
 
   String _pickFocusTopic(List<TopicStats> stats) {
@@ -173,16 +173,6 @@ class PlayScreen extends ConsumerWidget {
                                   ?.copyWith(
                                     color: tokens.textPrimary,
                                     fontWeight: FontWeight.w500,
-                                  ),
-                            ),
-                            const SizedBox(height: ZenSpacing.xxs),
-                            Text(
-                              'Quiet mental arithmetic, one problem at a time.',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                    color: tokens.textSecondary,
                                   ),
                             ),
                           ],
@@ -431,7 +421,7 @@ class PlayScreen extends ConsumerWidget {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    'DAILY EDITION',
+                                    'TODAY',
                                     style: ZenTypography.monoEyebrow(
                                       tokens.bandText.withValues(alpha: 0.72),
                                     ),
@@ -470,7 +460,7 @@ class PlayScreen extends ConsumerWidget {
                               ),
                               const SizedBox(height: ZenSpacing.xxs),
                               Text(
-                                '10 deterministic mixed problems for today',
+                                '10 mixed questions · resets at midnight',
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodyMedium
@@ -506,7 +496,7 @@ class PlayScreen extends ConsumerWidget {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Text(
-                                        isDone ? 'Review Daily' : 'Start Daily',
+                                        isDone ? 'Replay' : 'Play',
                                         style: Theme.of(context)
                                             .textTheme
                                             .labelLarge
@@ -584,7 +574,7 @@ class PlayScreen extends ConsumerWidget {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    'Start 60s',
+                                    'Start',
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelLarge
@@ -619,8 +609,8 @@ class PlayScreen extends ConsumerWidget {
                             orElse: () => null,
                           );
                       final subtitle = stat == null || stat.totalPlayed == 0
-                          ? 'Unplayed topic. Build your baseline.'
-                          : 'Accuracy ${((stat.totalCorrect / stat.totalPlayed) * 100).round()}% across ${stat.totalPlayed} problems.';
+                          ? 'Not practiced yet'
+                          : '${((stat.totalCorrect / stat.totalPlayed) * 100).round()}% accuracy · ${stat.totalPlayed} solved';
 
                       return Column(
                         children: [
@@ -639,7 +629,7 @@ class PlayScreen extends ConsumerWidget {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'FOCUS AREA',
+                                        'SUGGESTED',
                                         style: ZenTypography.monoEyebrow(
                                             tokens.primary),
                                       ),
@@ -746,14 +736,14 @@ class PlayScreen extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'CORE OPERATIONS',
+          'BASICS',
           style: ZenTypography.monoEyebrow(tokens.textSecondary),
         ),
         const SizedBox(height: ZenSpacing.sm),
         _buildTopicGroupCard(context, ref, tokens, coreTopics, byTopic),
         const SizedBox(height: ZenSpacing.xl),
         Text(
-          'APPLIED & SPEED',
+          'FURTHER PRACTICE',
           style: ZenTypography.monoEyebrow(tokens.textSecondary),
         ),
         const SizedBox(height: ZenSpacing.sm),

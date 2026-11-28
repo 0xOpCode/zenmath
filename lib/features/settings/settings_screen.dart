@@ -115,7 +115,7 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: ZenSpacing.xs),
                       Text(
-                        'Applied when launching a quick session',
+                        'Used for quick start and sprints',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: tokens.textSecondary,
                             ),
@@ -146,7 +146,7 @@ class SettingsScreen extends ConsumerWidget {
                       const SizedBox(height: ZenSpacing.lg),
                       _ChipRowSetting<int>(
                         title: 'Daily Goal',
-                        subtitle: 'Target questions per day',
+                        subtitle: 'Questions per day',
                         value: settings.dailyGoal,
                         options: const [10, 20, 30, 50],
                         labelBuilder: (v) => '$v Q',
@@ -171,7 +171,7 @@ class SettingsScreen extends ConsumerWidget {
                     children: [
                       _SwitchRow(
                         title: 'Auto-Advance on Correct',
-                        subtitle: 'Move to next question automatically',
+                        subtitle: 'Next question automatically',
                         value: settings.autoAdvanceOnCorrect,
                         onChanged: (v) => ref
                             .read(settingsProvider.notifier)
@@ -180,7 +180,7 @@ class SettingsScreen extends ConsumerWidget {
                       Divider(height: 1, thickness: 1, color: tokens.border),
                       _SwitchRow(
                         title: 'Haptic Feedback',
-                        subtitle: 'Subtle tactile response on key press',
+                        subtitle: 'Vibrate on key press',
                         value: settings.hapticsEnabled,
                         onChanged: (v) => ref
                             .read(settingsProvider.notifier)
@@ -188,8 +188,8 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                       Divider(height: 1, thickness: 1, color: tokens.border),
                       _SwitchRow(
-                        title: 'Editorial Motion',
-                        subtitle: 'Turn off for reduced motion',
+                        title: 'Animations',
+                        subtitle: 'Reduce screen transitions',
                         value: settings.animationsEnabled,
                         onChanged: (v) => ref
                             .read(settingsProvider.notifier)
@@ -260,16 +260,21 @@ class SettingsScreen extends ConsumerWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Edition',
+                              'Version',
                               style: Theme.of(context)
                                   .textTheme
                                   .titleMedium
                                   ?.copyWith(color: tokens.textPrimary),
                             ),
-                            Text(
-                              'ZenMath · Offline Edition · v1.1.0',
-                              style: ZenTypography.monoEyebrow(
-                                tokens.textSecondary,
+                            const SizedBox(width: ZenSpacing.md),
+                            Flexible(
+                              child: Text(
+                                '1.0.6 · Offline',
+                                textAlign: TextAlign.right,
+                                overflow: TextOverflow.ellipsis,
+                                style: ZenTypography.monoEyebrow(
+                                  tokens.textSecondary,
+                                ),
                               ),
                             ),
                           ],
