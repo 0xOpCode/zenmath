@@ -116,6 +116,8 @@ final _router = GoRouter(
           durationSeconds: extra?['durationSeconds'] as int? ?? 0,
           mode: extra?['mode'] as String? ?? 'standard',
           resultsList: resultsList,
+          xpEarned: extra?['xpEarned'] as int?,
+          bestStreak: extra?['bestStreak'] as int?,
         );
         return CustomTransitionPage(
           key: state.pageKey,

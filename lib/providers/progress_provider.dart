@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar/isar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/models/xp_calculator.dart';
 import '../data/models/daily_progress.dart';
 import '../data/models/session_score.dart';
 import '../data/models/topic_stats.dart';
@@ -44,14 +45,13 @@ final xpProvider = FutureProvider.autoDispose<Map<String, int>>((ref) async {
     totalXp += p.xpEarned;
   }
 
-  final level = (totalXp / 500).floor() + 1;
-  final currentLevelXp = totalXp % 500;
+  final progress = XpCalculator.levelFromTotalXp(totalXp);
 
   return {
-    'totalXp': totalXp,
-    'level': level,
-    'currentLevelXp': currentLevelXp,
-    'nextLevelXp': 500,
+    'totalXp': progress.totalXp,
+    'level': progress.level,
+    'currentLevelXp': progress.currentLevelXp,
+    'nextLevelXp': progress.nextLevelXp,
   };
 });
 
@@ -209,13 +209,14 @@ class ProgressService {
   final Ref ref;
   ProgressService(this.ref);
 
-  Future<void> saveSession(
+  Future<int> saveSession(
     String topic,
     String difficulty,
     int score,
     int totalQuestions, {
     int durationSeconds = 0,
     String mode = 'standard',
+    int bestStreak = 0,
   }) async {
     final isarService = ref.read(dbProvider);
     final isar = await isarService.db;
@@ -232,6 +233,17 @@ class ProgressService {
         await prefs.setString(_dailyChallengeKey, key);
       }
     }
+
+    final xpEarned = XpCalculator.calculateSessionXp(
+      topic: topic,
+      difficulty: difficulty,
+      score: score,
+      totalQuestions: totalQuestions,
+      durationSeconds: durationSeconds,
+      mode: mode,
+      bestStreak: bestStreak,
+      awardDailyBonus: awardDailyBonus,
+    );
 
     final session = SessionScore()
       ..topic = topic
@@ -277,15 +289,13 @@ class ProgressService {
 
       todayProgress.questionsAnswered += totalQuestions;
       todayProgress.correctAnswers += score;
-      todayProgress.xpEarned += (score * 10) + ((totalQuestions - score) * 5);
-      if (awardDailyBonus) {
-        todayProgress.xpEarned += 50;
-      }
+      todayProgress.xpEarned += xpEarned;
 
       await isar.collection<DailyProgress>().put(todayProgress);
     });
 
     _invalidateAll();
+    return xpEarned;
   }
 
   Future<void> markDailyChallengeCompleted(DateTime date) async {

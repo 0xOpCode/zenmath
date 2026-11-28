@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/models/question_item.dart';
+import '../../core/models/question_session_engine.dart';
 import '../../core/theme/zen_design_tokens.dart';
 import '../../core/theme/zen_spacing.dart';
 import '../../core/theme/zen_typography.dart';
@@ -36,10 +36,10 @@ class PracticeScreen extends ConsumerStatefulWidget {
 
 class _PracticeScreenState extends ConsumerState<PracticeScreen>
     with TickerProviderStateMixin {
-  final Random _random = Random();
   final Stopwatch _sessionStopwatch = Stopwatch();
   final Stopwatch _questionStopwatch = Stopwatch();
 
+  late final QuestionSessionEngine _sessionEngine;
   late List<QuestionItem> _dailyQuestions;
   late QuestionItem _currentQuestion;
   final List<SessionQuestionResult> _results = [];
@@ -48,6 +48,10 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
   int _currentQuestionIndex = 0;
   int _score = 0;
   int _questionsAttempted = 0;
+  int _consecutiveCorrect = 0;
+  int _consecutiveWrong = 0;
+  int _bestStreak = 0;
+  int _adaptiveFastStreak = 0;
   late int _totalQuestions;
 
   bool _isPaused = false;
@@ -67,6 +71,11 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
     final settings = ref.read(settingsProvider);
     _totalQuestions =
         widget.mode == 'daily' ? 10 : settings.questionCount;
+
+    _sessionEngine = QuestionSessionEngine(
+      topic: widget.topic,
+      difficulty: widget.difficulty,
+    );
 
     if (widget.mode == 'daily') {
       _dailyQuestions = QuestionGenerator.generateDailyChallenge(
@@ -150,10 +159,11 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
         _currentQuestionIndex < _dailyQuestions.length) {
       _currentQuestion = _dailyQuestions[_currentQuestionIndex];
     } else {
-      _currentQuestion = QuestionGenerator.generate(
-        topic: widget.topic,
-        difficulty: widget.difficulty,
-        random: _random,
+      _currentQuestion = _sessionEngine.nextAdaptiveQuestion(
+        questionIndex: _currentQuestionIndex,
+        totalQuestions: widget.isTimed ? 20 : _totalQuestions,
+        consecutiveCorrect: _adaptiveFastStreak,
+        consecutiveWrong: _consecutiveWrong,
       );
     }
     _userInput = '';
@@ -203,6 +213,20 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
       _questionsAttempted++;
       if (isCorrect) {
         _score++;
+        _consecutiveCorrect++;
+        _consecutiveWrong = 0;
+        if (_consecutiveCorrect > _bestStreak) {
+          _bestStreak = _consecutiveCorrect;
+        }
+        if (elapsedMs <= 8000) {
+          _adaptiveFastStreak++;
+        } else if (_consecutiveCorrect % 4 == 0 && _adaptiveFastStreak < 3) {
+          _adaptiveFastStreak = 3;
+        }
+      } else {
+        _consecutiveCorrect = 0;
+        _consecutiveWrong++;
+        _adaptiveFastStreak = 0;
       }
       _results.add(
         SessionQuestionResult(
@@ -252,13 +276,14 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
     final durationSeconds = (_sessionStopwatch.elapsedMilliseconds / 1000).round();
     final progressService = ref.read(progressProvider);
 
-    await progressService.saveSession(
+    final xpEarned = await progressService.saveSession(
       widget.topic,
       widget.difficulty,
       _score,
       attempted,
       durationSeconds: durationSeconds,
       mode: widget.mode,
+      bestStreak: _bestStreak,
     );
 
     if (widget.mode == 'daily') {
@@ -276,6 +301,8 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
         'durationSeconds': durationSeconds,
         'mode': widget.mode,
         'resultsList': _results,
+        'xpEarned': xpEarned,
+        'bestStreak': _bestStreak,
       },
     );
   }
