@@ -1,7 +1,7 @@
 # ZenMath Design System: Warm Editorial Ink
 
 > **Single Source of Truth** for ZenMath's UI, typography, color tokens, motion, and component behavior.
-> Adapted from the Anthropic editorial aesthetic for an offline-first Android Flutter mathematics practice app.
+> Editorial ink and warm paper design system for an offline-first Android Flutter mathematics practice app.
 
 ---
 
@@ -258,4 +258,4 @@ Use bundled static TTF fonts in `assets/fonts/` (zero runtime network fetching, 
 7. Spinning `CircularProgressIndicator` anywhere (use `2px` terracotta line or editorial skeleton).
 8. Border radii smaller than `8px`.
 9. Em dashes (Unicode U+2014) in UI copy or documentation.
-10. AI cliché copy ("Elevate", "Seamless", "Unleash", "Game-changer", "Next-Gen").
+10. Marketing cliché copy ("Elevate", "Seamless", "Unleash", "Game-changer", "Next-Gen").
