@@ -4,6 +4,8 @@ import 'question_item.dart';
 class QuestionSessionEngine {
   final String topic;
   final String difficulty;
+  final List<String>? topics;
+  final String? tableFocus;
   final Random _rng;
 
   final Set<String> _usedPrompts = <String>{};
@@ -11,11 +13,15 @@ class QuestionSessionEngine {
   final Set<int> _usedAnswers = <int>{};
   final Map<int, int> _lastAnswerIndex = <int, int>{};
   int? _lastAnswer;
+  String? _lastTopic;
+  int _consecutiveTopicCount = 0;
   int _generatedCount = 0;
 
   QuestionSessionEngine({
     required this.topic,
     required this.difficulty,
+    this.topics,
+    this.tableFocus,
     int? seed,
   }) : _rng = Random(seed);
 
@@ -83,15 +89,17 @@ class QuestionSessionEngine {
     );
 
     final bool strictSingleAnswer = totalQuestions <= 15;
+    final String selectedTopic = _pickTopic();
     QuestionItem? fallbackCandidate;
 
     // Pass 1: enforce all guarantees (no duplicate prompt, no commutative mirror,
     // no consecutive answer, and answer diversity).
     for (int attempt = 0; attempt < 80; attempt++) {
       final QuestionItem candidate = QuestionGenerator.generate(
-        topic: topic,
+        topic: selectedTopic,
         difficulty: activeDifficulty,
         random: _rng,
+        tableFocus: tableFocus,
       );
 
       final String normalizedPrompt = _normalizePrompt(candidate.prompt);
@@ -129,9 +137,10 @@ class QuestionSessionEngine {
     // and duplicate/commutative prompts.
     for (int attempt = 0; attempt < 40; attempt++) {
       final QuestionItem candidate = QuestionGenerator.generate(
-        topic: topic,
+        topic: selectedTopic,
         difficulty: activeDifficulty,
         random: _rng,
+        tableFocus: tableFocus,
       );
       final String normalizedPrompt = _normalizePrompt(candidate.prompt);
       final String canonicalKey = _canonicalPromptKey(candidate.prompt);
@@ -144,15 +153,33 @@ class QuestionSessionEngine {
 
     final QuestionItem chosen = fallbackCandidate ??
         QuestionGenerator.generate(
-          topic: topic,
+          topic: selectedTopic,
           difficulty: activeDifficulty,
           random: _rng,
+          tableFocus: tableFocus,
         );
     return _record(
       chosen,
       _normalizePrompt(chosen.prompt),
       _canonicalPromptKey(chosen.prompt),
     );
+  }
+
+  String _pickTopic() {
+    if (topics == null || topics!.isEmpty) {
+      return topic;
+    }
+    if (topics!.length == 1) {
+      return topics!.first;
+    }
+    final candidates = topics!.where((t) {
+      if (_lastTopic == t && _consecutiveTopicCount >= 2) {
+        return false;
+      }
+      return true;
+    }).toList();
+    final pool = candidates.isNotEmpty ? candidates : topics!;
+    return pool[_rng.nextInt(pool.length)];
   }
 
   QuestionItem _record(
@@ -165,6 +192,12 @@ class QuestionSessionEngine {
     _usedAnswers.add(item.answer);
     _lastAnswerIndex[item.answer] = _generatedCount;
     _lastAnswer = item.answer;
+    if (_lastTopic == item.topic) {
+      _consecutiveTopicCount++;
+    } else {
+      _lastTopic = item.topic;
+      _consecutiveTopicCount = 1;
+    }
     _generatedCount++;
     return item;
   }

@@ -18,6 +18,69 @@ String _dateKey(DateTime date) {
   return '$y-$m-$d';
 }
 
+final historyTopicFilterProvider = StateProvider<String?>((ref) => null);
+
+final activeTabReselectProvider =
+    StateProvider<({int tabIndex, int nonce})>((ref) => (tabIndex: -1, nonce: 0));
+
+final dailyDetailProvider =
+    FutureProvider.autoDispose.family<Map<String, dynamic>, DateTime>((ref, day) async {
+  final isarService = ref.watch(dbProvider);
+  final isar = await isarService.db;
+  final normalizedDay = DateTime(day.year, day.month, day.day);
+
+  final allProgress = await isar.collection<DailyProgress>().where().findAll();
+  int questionsAnswered = 0;
+  int correctAnswers = 0;
+  int xpEarned = 0;
+  for (final p in allProgress) {
+    if (p.date.year == normalizedDay.year &&
+        p.date.month == normalizedDay.month &&
+        p.date.day == normalizedDay.day) {
+      questionsAnswered += p.questionsAnswered;
+      correctAnswers += p.correctAnswers;
+      xpEarned += p.xpEarned;
+    }
+  }
+
+  final allSessions =
+      await isar.collection<SessionScore>().where().sortByTimestampDesc().findAll();
+  final sessions = allSessions
+      .where(
+        (s) =>
+            s.timestamp.year == normalizedDay.year &&
+            s.timestamp.month == normalizedDay.month &&
+            s.timestamp.day == normalizedDay.day,
+      )
+      .toList();
+
+  return {
+    'date': normalizedDay,
+    'questionsAnswered': questionsAnswered,
+    'correctAnswers': correctAnswers,
+    'xpEarned': xpEarned,
+    'sessions': sessions,
+  };
+});
+
+final dailyChallengeTodaySessionProvider =
+    FutureProvider.autoDispose<SessionScore?>((ref) async {
+  final isarService = ref.watch(dbProvider);
+  final isar = await isarService.db;
+  final now = DateTime.now();
+  final allSessions =
+      await isar.collection<SessionScore>().where().sortByTimestampDesc().findAll();
+  for (final s in allSessions) {
+    if (s.mode == 'daily' &&
+        s.timestamp.year == now.year &&
+        s.timestamp.month == now.month &&
+        s.timestamp.day == now.day) {
+      return s;
+    }
+  }
+  return null;
+});
+
 final progressProvider = Provider((ref) => ProgressService(ref));
 
 final weeklyProgressProvider = FutureProvider.autoDispose<List<DailyProgress>>((ref) async {
@@ -318,6 +381,8 @@ class ProgressService {
     ref.invalidate(sessionsProvider);
     ref.invalidate(statsProvider);
     ref.invalidate(dailyChallengeCompletedProvider);
+    ref.invalidate(dailyChallengeTodaySessionProvider);
+    ref.invalidate(dailyDetailProvider);
     ref.invalidate(dailyGoalProgressProvider);
     ref.invalidate(topicMasteryProvider);
     ref.invalidate(heatmapProvider);

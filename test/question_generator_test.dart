@@ -235,5 +235,100 @@ void main() {
       expect(prompts.any((p) => RegExp(r'\dx =').hasMatch(p)), isTrue);
       expect(prompts.any((p) => p.contains('/ ')), isTrue);
     });
+
+    test('hintSteps and resolvedHintSteps provide 2-step hints and fallback', () {
+      const fallbackItem = QuestionItem(
+        topic: 'Addition',
+        prompt: '1 + 2',
+        answer: 3,
+        hint: 'Add 1 and 2.',
+      );
+      expect(fallbackItem.hintSteps, isEmpty);
+      expect(fallbackItem.resolvedHintSteps, ['Add 1 and 2.']);
+
+      for (final topic in allTopics) {
+        final q = QuestionGenerator.generate(
+          topic: topic,
+          difficulty: 'medium',
+          random: Random(17),
+        );
+        expect(q.hintSteps.length, 2, reason: 'Expected 2 hintSteps for $topic');
+        expect(q.resolvedHintSteps.length, 2);
+        expect(q.hintSteps[0].trim().isNotEmpty, isTrue);
+        expect(q.hintSteps[1].trim().isNotEmpty, isTrue);
+      }
+    });
+
+    test('tableFocus sub-pools constrain Speed Tables and Multiplication', () {
+      final rng = Random(21);
+
+      for (int i = 0; i < 15; i++) {
+        final q12 = QuestionGenerator.generate(
+          topic: 'Speed Tables',
+          difficulty: 'medium',
+          random: rng,
+          tableFocus: '12x',
+        );
+        final parts = q12.prompt.split(' × ').map(int.parse).toList();
+        expect(parts[0], inInclusiveRange(2, 12));
+        expect(parts[1], inInclusiveRange(2, 12));
+
+        final q1315 = QuestionGenerator.generate(
+          topic: 'Speed Tables',
+          difficulty: 'medium',
+          random: rng,
+          tableFocus: '13_15',
+        );
+        final parts1315 = q1315.prompt.split(' × ').map(int.parse).toList();
+        expect(parts1315[0], inInclusiveRange(13, 15));
+
+        final q1620 = QuestionGenerator.generate(
+          topic: 'Multiplication',
+          difficulty: 'hard',
+          random: rng,
+          tableFocus: '16_20',
+        );
+        final parts1620 = q1620.prompt.split(' × ').map(int.parse).toList();
+        expect(parts1620[0], inInclusiveRange(16, 20));
+
+        final qSq = QuestionGenerator.generate(
+          topic: 'Speed Tables',
+          difficulty: 'medium',
+          random: rng,
+          tableFocus: 'squares',
+        );
+        final partsSq = qSq.prompt.split(' × ').map(int.parse).toList();
+        expect(partsSq[0], equals(partsSq[1]));
+        expect(qSq.answer, equals(partsSq[0] * partsSq[0]));
+      }
+    });
+
+    test('multi-topic QuestionSessionEngine rotates topics without >2 in a row', () {
+      const selectedTopics = ['Addition', 'Multiplication', 'Percentages'];
+      final engine = QuestionSessionEngine(
+        topic: 'Mixed',
+        difficulty: 'medium',
+        topics: selectedTopics,
+        seed: 55,
+      );
+      final items = engine.generateSession(count: 15);
+      expect(items.length, 15);
+
+      int consecutive = 0;
+      String? prevTopic;
+      final seenTopics = <String>{};
+      for (final item in items) {
+        expect(selectedTopics.contains(item.topic), isTrue);
+        seenTopics.add(item.topic);
+        if (item.topic == prevTopic) {
+          consecutive++;
+        } else {
+          prevTopic = item.topic;
+          consecutive = 1;
+        }
+        expect(consecutive, lessThanOrEqualTo(2));
+      }
+      expect(seenTopics.length, greaterThan(1));
+    });
   });
 }

@@ -81,18 +81,46 @@ class SettingsScreen extends ConsumerWidget {
 
                 // APPEARANCE
                 _sectionEyebrow(tokens, 'APPEARANCE'),
-                ZenCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: ZenSpacing.lg,
-                    vertical: ZenSpacing.xs,
-                  ),
-                  child: _SwitchRow(
-                    title: 'Dark Mode',
-                    subtitle: isDark ? 'Warm Charcoal' : 'Warm Paper',
-                    value: isDark,
-                    onChanged: (_) =>
-                        ref.read(themeModeProvider.notifier).toggleTheme(),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ThemePreviewCard(
+                        title: 'Warm Paper',
+                        subtitle: 'Light',
+                        previewBg: const Color(0xFFFAF9F5),
+                        previewInk: const Color(0xFF141413),
+                        previewMuted: const Color(0xFF6B6A65),
+                        previewBorder: const Color(0xFFE6E4DC),
+                        isSelected: !isDark,
+                        tokens: tokens,
+                        onTap: () {
+                          if (isDark) {
+                            ZenHaptics.selection();
+                            ref.read(themeModeProvider.notifier).toggleTheme();
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: ZenSpacing.md),
+                    Expanded(
+                      child: _ThemePreviewCard(
+                        title: 'Warm Charcoal',
+                        subtitle: 'Dark',
+                        previewBg: const Color(0xFF141413),
+                        previewInk: const Color(0xFFFAF9F5),
+                        previewMuted: const Color(0xFFA3A199),
+                        previewBorder: const Color(0xFF2B2A27),
+                        isSelected: isDark,
+                        tokens: tokens,
+                        onTap: () {
+                          if (!isDark) {
+                            ZenHaptics.selection();
+                            ref.read(themeModeProvider.notifier).toggleTheme();
+                          }
+                        },
+                      ),
+                    ),
+                  ],
                 ),
 
                 const SizedBox(height: ZenSpacing.xxl),
@@ -252,32 +280,52 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                       ),
                       Divider(height: 1, thickness: 1, color: tokens.border),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: ZenSpacing.md,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Version',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(color: tokens.textPrimary),
-                            ),
-                            const SizedBox(width: ZenSpacing.md),
-                            Flexible(
-                              child: Text(
-                                '1.0.6 · Offline',
-                                textAlign: TextAlign.right,
-                                overflow: TextOverflow.ellipsis,
-                                style: ZenTypography.monoEyebrow(
-                                  tokens.textSecondary,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          ZenHaptics.light();
+                          _showAboutSheet(context, tokens);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: ZenSpacing.md,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Version',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(color: tokens.textPrimary),
+                              ),
+                              const SizedBox(width: ZenSpacing.md),
+                              Flexible(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        '1.0.11 · Offline',
+                                        textAlign: TextAlign.right,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: ZenTypography.monoEyebrow(
+                                          tokens.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: ZenSpacing.xs),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: tokens.textSecondary,
+                                      size: 18,
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -356,6 +404,197 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  void _showAboutSheet(BuildContext context, ZenDesignTokens tokens) {
+    ZenBottomSheet.show(
+      context,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'ABOUT & ENGINE REFERENCE',
+            style: ZenTypography.monoEyebrow(tokens.textSecondary),
+          ),
+          const SizedBox(height: ZenSpacing.xs),
+          Text(
+            'ZenMath 1.0.11',
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  color: tokens.textPrimary,
+                ),
+          ),
+          const SizedBox(height: ZenSpacing.md),
+          _AboutItem(
+            label: 'QuestionSessionEngine',
+            description:
+                'Adaptive progression tracks your rolling accuracy and response time, stepping difficulty up or down and scheduling missed items for spaced retry.',
+            tokens: tokens,
+          ),
+          const SizedBox(height: ZenSpacing.md),
+          _AboutItem(
+            label: 'XpCalculator',
+            description:
+                'Rewards sustained focus with base XP per correct answer, streak multipliers, and speed-accuracy bonuses.',
+            tokens: tokens,
+          ),
+          const SizedBox(height: ZenSpacing.md),
+          _AboutItem(
+            label: '100% Offline Storage',
+            description:
+                'All sessions, daily goals, and topic mastery are stored locally in Isar on your device. Zero accounts, zero telemetry.',
+            tokens: tokens,
+          ),
+          const SizedBox(height: ZenSpacing.xl),
+          SizedBox(
+            width: double.infinity,
+            child: ZenButton(
+              label: 'Close',
+              variant: ZenButtonVariant.secondary,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AboutItem extends StatelessWidget {
+  final String label;
+  final String description;
+  final ZenDesignTokens tokens;
+
+  const _AboutItem({
+    required this.label,
+    required this.description,
+    required this.tokens,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: ZenTypography.monoEyebrow(tokens.primary),
+        ),
+        const SizedBox(height: ZenSpacing.xxs),
+        Text(
+          description,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: tokens.textSecondary,
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ThemePreviewCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final Color previewBg;
+  final Color previewInk;
+  final Color previewMuted;
+  final Color previewBorder;
+  final bool isSelected;
+  final ZenDesignTokens tokens;
+  final VoidCallback onTap;
+
+  const _ThemePreviewCard({
+    required this.title,
+    required this.subtitle,
+    required this.previewBg,
+    required this.previewInk,
+    required this.previewMuted,
+    required this.previewBorder,
+    required this.isSelected,
+    required this.tokens,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(ZenSpacing.md),
+        decoration: BoxDecoration(
+          color: tokens.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isSelected ? tokens.primary : tokens.border,
+            width: 1.0,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(ZenSpacing.md),
+              decoration: BoxDecoration(
+                color: previewBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: previewBorder, width: 1.0),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '14 + 27',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: previewInk,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'MENTAL',
+                    style: ZenTypography.monoEyebrow(previewMuted),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: ZenSpacing.md),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              color: tokens.textPrimary,
+                            ),
+                      ),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: tokens.textSecondary,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  isSelected
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined,
+                  size: 18,
+                  color: isSelected ? tokens.primary : tokens.textSecondary,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
