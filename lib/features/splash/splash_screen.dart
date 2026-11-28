@@ -75,20 +75,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         Hero(
           tag: 'zenmath_logo',
           child: Container(
-            width: 72,
-            height: 72,
+            width: 84,
+            height: 84,
             decoration: BoxDecoration(
-              color: tokens.surface,
               borderRadius: ZenRadii.mdRadius,
               border: Border.all(color: tokens.borderStrong, width: 1),
             ),
-            child: Center(
-              child: Text(
-                'Z',
-                style: Theme.of(context).textTheme.displayMedium?.copyWith(
-                      color: tokens.textPrimary,
-                      fontWeight: FontWeight.w500,
-                    ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(15),
+              child: Image.asset(
+                'assets/icon/zenmath_icon.png',
+                fit: BoxFit.cover,
               ),
             ),
           ),
