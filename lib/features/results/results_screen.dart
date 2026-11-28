@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/models/question_item.dart';
+import '../../core/models/xp_calculator.dart';
 import '../../core/theme/zen_design_tokens.dart';
 import '../../core/theme/zen_spacing.dart';
 import '../../core/theme/zen_typography.dart';
 import '../../core/widgets/zen_button.dart';
 import '../../core/widgets/zen_card.dart';
+import '../../core/widgets/zen_progress_line.dart';
 import '../../core/widgets/zen_progress_ring.dart';
 import '../../core/widgets/zen_scaffold.dart';
+import '../../providers/progress_provider.dart';
 
 class ResultsScreen extends ConsumerWidget {
   final String topic;
@@ -18,6 +21,8 @@ class ResultsScreen extends ConsumerWidget {
   final int durationSeconds;
   final String mode;
   final List<SessionQuestionResult> resultsList;
+  final int? xpEarned;
+  final int? bestStreak;
 
   const ResultsScreen({
     super.key,
@@ -28,6 +33,8 @@ class ResultsScreen extends ConsumerWidget {
     this.durationSeconds = 0,
     this.mode = 'standard',
     this.resultsList = const [],
+    this.xpEarned,
+    this.bestStreak,
   });
 
   int _computeBestStreak() {
@@ -66,10 +73,20 @@ class ResultsScreen extends ConsumerWidget {
         ? tokens.success
         : (accuracy >= 0.5 ? tokens.primary : tokens.error);
 
-    final int baseXp = (score * 10) + ((totalQuestions - score) * 5);
-    final int xpEarned = mode == 'daily' ? baseXp + 50 : baseXp;
     final String avgPace = _computeAvgPace();
-    final int bestStreak = _computeBestStreak();
+    final int resolvedBestStreak = bestStreak ?? _computeBestStreak();
+    final int resolvedXpEarned = xpEarned ??
+        XpCalculator.calculateSessionXp(
+          topic: topic,
+          difficulty: difficulty,
+          score: score,
+          totalQuestions: totalQuestions,
+          durationSeconds: durationSeconds,
+          mode: mode,
+          bestStreak: resolvedBestStreak,
+          awardDailyBonus: false,
+        );
+    final xpAsync = ref.watch(xpProvider);
 
     return ZenScaffold(
       body: SafeArea(
@@ -166,7 +183,7 @@ class ResultsScreen extends ConsumerWidget {
                                 Expanded(
                                   child: _KpiColumn(
                                     label: 'XP EARNED',
-                                    value: '+$xpEarned',
+                                    value: '+$resolvedXpEarned',
                                     valueColor: tokens.primary,
                                     tokens: tokens,
                                   ),
@@ -176,16 +193,62 @@ class ResultsScreen extends ConsumerWidget {
                           ),
                         ),
 
-                        if (bestStreak > 1) ...[
+                        if (resolvedBestStreak > 1) ...[
                           const SizedBox(height: ZenSpacing.md),
                           Text(
-                            'BEST STREAK: $bestStreak',
+                            'BEST STREAK: $resolvedBestStreak',
                             textAlign: TextAlign.center,
                             style: ZenTypography.tabular(
                               ZenTypography.monoEyebrow(tokens.textSecondary),
                             ),
                           ),
                         ],
+
+                        xpAsync.when(
+                          data: (xpData) {
+                            final level = xpData['level'] ?? 1;
+                            final currentLevelXp = xpData['currentLevelXp'] ?? 0;
+                            final nextLevelXp = xpData['nextLevelXp'] ?? 100;
+                            final double levelProgress = nextLevelXp > 0
+                                ? (currentLevelXp / nextLevelXp).clamp(0.0, 1.0)
+                                : 0.0;
+                            return Padding(
+                              padding: const EdgeInsets.only(top: ZenSpacing.md),
+                              child: ZenCard(
+                                padding: const EdgeInsets.all(ZenSpacing.md),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          'LVL $level',
+                                          style: ZenTypography.tabular(
+                                            ZenTypography.monoEyebrow(tokens.textPrimary),
+                                          ),
+                                        ),
+                                        Text(
+                                          '$currentLevelXp / $nextLevelXp XP',
+                                          style: ZenTypography.tabular(
+                                            ZenTypography.monoEyebrow(tokens.textSecondary),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: ZenSpacing.sm),
+                                    ZenProgressLine(
+                                      progress: levelProgress,
+                                      height: 2.0,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                          loading: () => const SizedBox.shrink(),
+                          error: (_, __) => const SizedBox.shrink(),
+                        ),
 
                         if (resultsList.isNotEmpty) ...[
                           const SizedBox(height: ZenSpacing.xxl),

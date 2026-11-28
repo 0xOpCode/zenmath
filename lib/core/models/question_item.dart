@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'question_session_engine.dart';
 
 class QuestionItem {
   final String topic;
@@ -140,12 +141,12 @@ class QuestionGenerator {
     int count = 10,
   }) {
     final seed = date.year * 10000 + date.month * 100 + date.day;
-    final rng = Random(seed);
-    final difficulties = ['easy', 'medium', 'hard'];
-    return List.generate(count, (i) {
-      final diff = difficulties[(i ~/ 4).clamp(0, 2)];
-      return generate(topic: 'Mixed', difficulty: diff, random: rng);
-    });
+    final engine = QuestionSessionEngine(
+      topic: 'Mixed',
+      difficulty: 'medium',
+      seed: seed,
+    );
+    return engine.generateSession(count: count);
   }
 
   static QuestionItem _genAddition(String difficulty, Random rng) {
@@ -164,11 +165,21 @@ class QuestionGenerator {
     final tensA = (a ~/ 10) * 10;
     final tensB = (b ~/ 10) * 10;
     final onesSum = (a % 10) + (b % 10);
+    final String hint;
+    if (b % 10 >= 8) {
+      final rounded = ((b + 9) ~/ 10) * 10;
+      final diff = rounded - b;
+      hint = 'Round $b up to $rounded: ($a + $rounded = ${a + rounded}), then subtract $diff.';
+    } else if (a + b >= 90 && (a + b) <= 110) {
+      hint = 'Use complement to 100: $a + ${100 - a} = 100, then adjust by ${(a + b) - 100}.';
+    } else {
+      hint = 'Add tens ($tensA + $tensB = ${tensA + tensB}), then add ones ($onesSum).';
+    }
     return QuestionItem(
       topic: 'Addition',
       prompt: '$a + $b',
       answer: a + b,
-      hint: 'Add tens ($tensA + $tensB = ${tensA + tensB}), then add ones ($onesSum).',
+      hint: hint,
     );
   }
 
@@ -185,11 +196,19 @@ class QuestionGenerator {
       a = rng.nextInt(450) + 150;
       b = rng.nextInt(a - 40) + 35;
     }
+    final String hint;
+    if (b % 10 >= 7) {
+      final rounded = ((b + 9) ~/ 10) * 10;
+      final diff = rounded - b;
+      hint = 'Subtract $rounded from $a (= ${a - rounded}), then add back $diff.';
+    } else {
+      hint = 'Count up from $b to $a, or subtract ${b ~/ 10 * 10} then ${b % 10}.';
+    }
     return QuestionItem(
       topic: 'Subtraction',
       prompt: '$a − $b',
       answer: a - b,
-      hint: 'Count up from $b to $a, or subtract ${b ~/ 10 * 10} then ${b % 10}.',
+      hint: hint,
     );
   }
 
@@ -206,9 +225,14 @@ class QuestionGenerator {
       a = rng.nextInt(14) + 12;
       b = rng.nextInt(13) + 6;
     }
-    final hint = b >= 10
-        ? 'Split $b into ${b ~/ 10 * 10} + ${b % 10}: ($a × ${b ~/ 10 * 10}) + ($a × ${b % 10}).'
-        : 'Think of $a × $b as $b groups of $a.';
+    final String hint;
+    if (b >= 10) {
+      hint = 'Split $b into ${b ~/ 10 * 10} + ${b % 10}: ($a × ${b ~/ 10 * 10}) + ($a × ${b % 10}).';
+    } else if (a % 2 == 0 && b == 5) {
+      hint = 'Halve $a (= ${a ~/ 2}) and multiply by 10.';
+    } else {
+      hint = 'Think of $a × $b as $b groups of $a.';
+    }
     return QuestionItem(
       topic: 'Multiplication',
       prompt: '$a × $b',
@@ -243,14 +267,14 @@ class QuestionGenerator {
     final List<int> percents;
     final int base;
     if (difficulty == 'easy') {
-      percents = [10, 20, 25, 50];
-      base = (rng.nextInt(9) + 2) * 20;
+      percents = [10, 20, 25, 50, 75];
+      base = (rng.nextInt(14) + 2) * 20;
     } else if (difficulty == 'medium') {
-      percents = [5, 15, 30, 40, 75];
-      base = (rng.nextInt(12) + 2) * 20;
+      percents = [5, 15, 30, 40, 60, 75, 80];
+      base = (rng.nextInt(18) + 2) * 20;
     } else {
-      percents = [12, 15, 35, 60, 80, 85];
-      base = (rng.nextInt(10) + 2) * 100;
+      percents = [12, 15, 18, 24, 35, 45, 65, 85];
+      base = (rng.nextInt(16) + 2) * 50;
     }
     final p = percents[rng.nextInt(percents.length)];
     final ans = (p * base) ~/ 100;
@@ -271,26 +295,34 @@ class QuestionGenerator {
         [1, 3],
         [1, 4],
         [1, 5],
+        [1, 6],
+        [1, 10],
       ];
-      mult = rng.nextInt(9) + 2;
+      mult = rng.nextInt(14) + 2;
     } else if (difficulty == 'medium') {
       fracs = [
         [2, 3],
         [3, 4],
         [2, 5],
         [3, 5],
+        [4, 5],
         [1, 6],
+        [5, 6],
+        [3, 8],
       ];
-      mult = rng.nextInt(10) + 3;
+      mult = rng.nextInt(16) + 3;
     } else {
       fracs = [
         [3, 8],
         [5, 8],
+        [7, 8],
         [5, 6],
         [4, 7],
+        [5, 9],
         [7, 10],
+        [7, 12],
       ];
-      mult = rng.nextInt(12) + 4;
+      mult = rng.nextInt(18) + 4;
     }
     final pair = fracs[rng.nextInt(fracs.length)];
     final num = pair[0];
@@ -309,14 +341,14 @@ class QuestionGenerator {
     final List<double> decimals;
     final int factor;
     if (difficulty == 'easy') {
-      decimals = [0.5, 0.25, 0.2, 0.1];
-      factor = (rng.nextInt(8) + 1) * 20;
+      decimals = [0.5, 0.25, 0.2, 0.1, 0.4];
+      factor = (rng.nextInt(12) + 1) * 20;
     } else if (difficulty == 'medium') {
-      decimals = [0.5, 0.25, 0.75, 1.5, 2.5];
-      factor = (rng.nextInt(10) + 2) * 4;
+      decimals = [0.5, 0.25, 0.75, 1.5, 2.5, 0.4, 0.6];
+      factor = (rng.nextInt(15) + 2) * 10;
     } else {
-      decimals = [0.15, 0.35, 1.25, 1.5, 2.5];
-      factor = (rng.nextInt(9) + 2) * 20;
+      decimals = [0.15, 0.35, 0.45, 1.25, 1.5, 2.5, 3.5];
+      factor = (rng.nextInt(14) + 2) * 20;
     }
     final d = decimals[rng.nextInt(decimals.length)];
     final ans = (d * factor).round();
@@ -330,37 +362,111 @@ class QuestionGenerator {
 
   static QuestionItem _genAlgebra(String difficulty, Random rng) {
     if (difficulty == 'easy') {
+      final form = rng.nextInt(4);
       final x = rng.nextInt(18) + 2;
-      final a = rng.nextInt(15) + 3;
-      final b = x + a;
-      return QuestionItem(
-        topic: 'Algebra',
-        prompt: 'x + $a = $b',
-        answer: x,
-        hint: 'Subtract $a from both sides: x = $b − $a.',
-      );
+      if (form == 0) {
+        final a = rng.nextInt(18) + 3;
+        final b = x + a;
+        return QuestionItem(
+          topic: 'Algebra',
+          prompt: 'x + $a = $b',
+          answer: x,
+          hint: 'Subtract $a from both sides: x = $b − $a.',
+        );
+      } else if (form == 1) {
+        final a = rng.nextInt(15) + 3;
+        final b = x + a;
+        return QuestionItem(
+          topic: 'Algebra',
+          prompt: 'x − $a = ${b - 2 * a > 0 ? b - 2 * a : x}',
+          answer: b - 2 * a > 0 ? b - a : x + a,
+          hint: 'Add $a to both sides to isolate x.',
+        );
+      } else if (form == 2) {
+        final b = rng.nextInt(15) + 3;
+        final a = x + b;
+        return QuestionItem(
+          topic: 'Algebra',
+          prompt: '$a − x = $b',
+          answer: x,
+          hint: 'Subtract $b from $a: x = $a − $b.',
+        );
+      } else {
+        final a = rng.nextInt(7) + 2;
+        final b = a * x;
+        return QuestionItem(
+          topic: 'Algebra',
+          prompt: '${a}x = $b',
+          answer: x,
+          hint: 'Divide $b by $a.',
+        );
+      }
     } else if (difficulty == 'medium') {
-      final x = rng.nextInt(12) + 2;
-      final a = rng.nextInt(6) + 2;
-      final b = rng.nextInt(12) + 2;
-      final c = a * x + b;
-      return QuestionItem(
-        topic: 'Algebra',
-        prompt: '${a}x + $b = $c',
-        answer: x,
-        hint: 'Subtract $b from $c (= ${c - b}), then divide by $a.',
-      );
+      final form = rng.nextInt(3);
+      final x = rng.nextInt(14) + 2;
+      final a = rng.nextInt(7) + 2;
+      final b = rng.nextInt(14) + 2;
+      if (form == 0) {
+        final c = a * x + b;
+        return QuestionItem(
+          topic: 'Algebra',
+          prompt: '${a}x + $b = $c',
+          answer: x,
+          hint: 'Subtract $b from $c (= ${c - b}), then divide by $a.',
+        );
+      } else if (form == 1) {
+        final c = a * x - b;
+        return QuestionItem(
+          topic: 'Algebra',
+          prompt: '${a}x − $b = $c',
+          answer: x,
+          hint: 'Add $b to $c (= ${c + b}), then divide by $a.',
+        );
+      } else {
+        final prod = a * x;
+        return QuestionItem(
+          topic: 'Algebra',
+          prompt: '${a}x = $prod',
+          answer: x,
+          hint: 'Divide $prod by $a.',
+        );
+      }
     } else {
-      final x = rng.nextInt(15) + 3;
-      final a = rng.nextInt(8) + 3;
-      final b = rng.nextInt(18) + 4;
-      final c = a * x - b;
-      return QuestionItem(
-        topic: 'Algebra',
-        prompt: '${a}x − $b = $c',
-        answer: x,
-        hint: 'Add $b to $c (= ${c + b}), then divide by $a.',
-      );
+      final form = rng.nextInt(3);
+      final x = rng.nextInt(16) + 3;
+      if (form == 0) {
+        final a = rng.nextInt(9) + 3;
+        final b = rng.nextInt(20) + 4;
+        final c = a * x - b;
+        return QuestionItem(
+          topic: 'Algebra',
+          prompt: '${a}x − $b = $c',
+          answer: x,
+          hint: 'Add $b to $c (= ${c + b}), then divide by $a.',
+        );
+      } else if (form == 1) {
+        final a = rng.nextInt(9) + 3;
+        final b = rng.nextInt(20) + 4;
+        final c = a * x + b;
+        return QuestionItem(
+          topic: 'Algebra',
+          prompt: '${a}x + $b = $c',
+          answer: x,
+          hint: 'Subtract $b from $c (= ${c - b}), then divide by $a.',
+        );
+      } else {
+        final b = rng.nextInt(6) + 2;
+        final c = rng.nextInt(10) + 3;
+        final total = b * c;
+        final a = rng.nextInt(total - 2) + 2;
+        final ans = total - a;
+        return QuestionItem(
+          topic: 'Algebra',
+          prompt: '(x + $a) / $b = $c',
+          answer: ans,
+          hint: 'Multiply $c × $b (= $total), then subtract $a.',
+        );
+      }
     }
   }
 

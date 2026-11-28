@@ -356,8 +356,11 @@ class PlayScreen extends ConsumerWidget {
                           child: xpAsync.when(
                             data: (xpData) {
                               final level = xpData['level'] ?? 1;
-                              final totalXp =
-                                  xpData['totalXp'] ?? xpData['currentLevelXp'] ?? 0;
+                              final currentLevelXp = xpData['currentLevelXp'] ?? 0;
+                              final nextLevelXp = xpData['nextLevelXp'] ?? 100;
+                              final double levelProgress = nextLevelXp > 0
+                                  ? (currentLevelXp / nextLevelXp).clamp(0.0, 1.0)
+                                  : 0.0;
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -382,11 +385,16 @@ class PlayScreen extends ConsumerWidget {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    '$totalXp XP',
+                                    '$currentLevelXp / $nextLevelXp XP',
                                     style: ZenTypography.tabular(
                                       ZenTypography.monoEyebrow(
                                           tokens.textSecondary),
                                     ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  ZenProgressLine(
+                                    progress: levelProgress,
+                                    height: 2.0,
                                   ),
                                 ],
                               );
