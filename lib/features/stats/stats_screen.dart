@@ -154,6 +154,22 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      for (final label in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              label,
+                              style: ZenTypography.monoEyebrow(
+                                tokens.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: ZenSpacing.sm),
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -168,20 +184,20 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                     itemBuilder: (context, index) {
                       final day = days[index];
                       final count = map[day] ?? 0;
-                      final Color fill = _heatmapColor(tokens, count);
+                      final Color fill = _heatmapColor(context, count);
                       return Tooltip(
                         message:
                             '${DateFormat('MMM d').format(day)}: $count questions',
                         child: Container(
                           decoration: BoxDecoration(
                             color: fill,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: count > 0
-                                  ? tokens.borderStrong
-                                  : tokens.border,
-                              width: 1,
-                            ),
+                            borderRadius: BorderRadius.circular(6),
+                            border: count > 0
+                                ? null
+                                : Border.all(
+                                    color: tokens.border,
+                                    width: 0.5,
+                                  ),
                           ),
                         ),
                       );
@@ -196,15 +212,14 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                         style: ZenTypography.monoEyebrow(tokens.textSecondary),
                       ),
                       const SizedBox(width: ZenSpacing.sm),
-                      for (final c in [0, 5, 15, 30]) ...[
+                      for (final c in [0, 5, 15, 25, 40]) ...[
                         Container(
-                          width: 12,
-                          height: 12,
+                          width: 10,
+                          height: 10,
                           margin: const EdgeInsets.only(left: 4),
                           decoration: BoxDecoration(
-                            color: _heatmapColor(tokens, c),
+                            color: _heatmapColor(context, c),
                             borderRadius: BorderRadius.circular(3),
-                            border: Border.all(color: tokens.border, width: 1),
                           ),
                         ),
                       ],
@@ -236,11 +251,20 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     );
   }
 
-  Color _heatmapColor(ZenDesignTokens tokens, int count) {
-    if (count <= 0) return tokens.surfaceWarm;
-    if (count < 10) return tokens.primary.withValues(alpha: 0.25);
-    if (count < 20) return tokens.primary.withValues(alpha: 0.55);
-    return tokens.primary;
+  Color _heatmapColor(BuildContext context, int count) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (isDark) {
+      if (count <= 0) return const Color(0xFF22211D);
+      if (count < 10) return const Color(0xFF4A2D23);
+      if (count < 20) return const Color(0xFF7C4432);
+      if (count < 35) return const Color(0xFFC96442);
+      return const Color(0xFFE38A6D);
+    }
+    if (count <= 0) return const Color(0xFFEAE7DC);
+    if (count < 10) return const Color(0xFFEFD2C3);
+    if (count < 20) return const Color(0xFFE5A98E);
+    if (count < 35) return const Color(0xFFD97757);
+    return const Color(0xFFB45232);
   }
 
   Widget _buildEmptyPeriod(BuildContext context, ZenDesignTokens tokens) {
@@ -459,7 +483,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         gridData: FlGridData(
           show: true,
           drawVerticalLine: false,
-          horizontalInterval: 25,
+          horizontalInterval: 50,
           getDrawingHorizontalLine: (value) => FlLine(
             color: tokens.border,
             strokeWidth: 1,
@@ -478,12 +502,14 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           leftTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
-              reservedSize: 36,
-              interval: 25,
+              reservedSize: 38,
+              interval: 50,
               getTitlesWidget: (value, meta) {
                 return Text(
                   '${value.toInt()}%',
-                  style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                  style: ZenTypography.tabular(
+                    ZenTypography.monoEyebrow(tokens.textSecondary),
+                  ),
                 );
               },
             ),
@@ -502,16 +528,16 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             isCurved: true,
             curveSmoothness: 0.25,
             color: tokens.success,
-            barWidth: 2.2,
+            barWidth: 2.5,
             isStrokeCapRound: true,
             dotData: FlDotData(
               show: spots.length <= 14,
               getDotPainter: (spot, percent, barData, index) =>
                   FlDotCirclePainter(
-                radius: 3,
-                color: tokens.success,
-                strokeWidth: 1.5,
-                strokeColor: tokens.surface,
+                radius: 3.5,
+                color: tokens.surface,
+                strokeWidth: 2.0,
+                strokeColor: tokens.success,
               ),
             ),
             belowBarData: BarAreaData(

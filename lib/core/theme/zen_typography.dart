@@ -1,10 +1,10 @@
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class ZenTypography {
   static TextStyle displayHero(Color color) {
-    return GoogleFonts.newsreader(
+    return TextStyle(
+      fontFamily: 'Newsreader',
       fontSize: 60,
       fontWeight: FontWeight.w500,
       color: color,
@@ -15,7 +15,8 @@ class ZenTypography {
   }
 
   static TextStyle monoEyebrow(Color color) {
-    return GoogleFonts.jetBrainsMono(
+    return TextStyle(
+      fontFamily: 'JetBrainsMono',
       fontSize: 11.5,
       fontWeight: FontWeight.w500,
       color: color,
@@ -30,65 +31,81 @@ class ZenTypography {
     );
   }
 
+  static TextStyle serifItalic(TextStyle base) {
+    return base.copyWith(
+      fontFamily: 'Newsreader',
+      fontStyle: FontStyle.italic,
+    );
+  }
+
   static TextTheme getTextTheme(Color primary, Color secondary, Color tertiary) {
     return TextTheme(
-      displayLarge: GoogleFonts.newsreader(
+      displayLarge: TextStyle(
+        fontFamily: 'Newsreader',
         fontSize: 44,
         fontWeight: FontWeight.w500,
         color: primary,
         letterSpacing: -0.88,
         height: 1.12,
       ),
-      displayMedium: GoogleFonts.newsreader(
+      displayMedium: TextStyle(
+        fontFamily: 'Newsreader',
         fontSize: 32,
         fontWeight: FontWeight.w500,
         color: primary,
         letterSpacing: -0.48,
         height: 1.18,
       ),
-      headlineMedium: GoogleFonts.newsreader(
+      headlineMedium: TextStyle(
+        fontFamily: 'Newsreader',
         fontSize: 24,
         fontWeight: FontWeight.w500,
         color: primary,
         letterSpacing: -0.24,
         height: 1.25,
       ),
-      titleLarge: GoogleFonts.newsreader(
+      titleLarge: TextStyle(
+        fontFamily: 'Newsreader',
         fontSize: 20,
         fontWeight: FontWeight.w500,
         color: primary,
         letterSpacing: -0.1,
         height: 1.28,
       ),
-      titleMedium: GoogleFonts.plusJakartaSans(
+      titleMedium: TextStyle(
+        fontFamily: 'PlusJakartaSans',
         fontSize: 16,
         fontWeight: FontWeight.w500,
         color: primary,
         letterSpacing: 0.0,
         height: 1.35,
       ),
-      bodyLarge: GoogleFonts.plusJakartaSans(
+      bodyLarge: TextStyle(
+        fontFamily: 'PlusJakartaSans',
         fontSize: 16,
         fontWeight: FontWeight.w400,
         color: primary,
         letterSpacing: 0.0,
         height: 1.60,
       ),
-      bodyMedium: GoogleFonts.plusJakartaSans(
+      bodyMedium: TextStyle(
+        fontFamily: 'PlusJakartaSans',
         fontSize: 14,
         fontWeight: FontWeight.w400,
         color: secondary,
         letterSpacing: 0.0,
         height: 1.55,
       ),
-      labelLarge: GoogleFonts.plusJakartaSans(
+      labelLarge: TextStyle(
+        fontFamily: 'PlusJakartaSans',
         fontSize: 15,
         fontWeight: FontWeight.w500,
         color: primary,
         letterSpacing: 0.15,
         height: 1.20,
       ),
-      labelSmall: GoogleFonts.jetBrainsMono(
+      labelSmall: TextStyle(
+        fontFamily: 'JetBrainsMono',
         fontSize: 11.5,
         fontWeight: FontWeight.w500,
         color: secondary,
