@@ -311,7 +311,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ),
             const SizedBox(height: ZenSpacing.xl),
             Text(
-              isFiltered ? 'No matching sessions' : 'Your ledger is blank',
+              isFiltered ? 'No matching sessions' : 'No sessions yet',
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     color: tokens.textPrimary,
                   ),
@@ -320,8 +320,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             const SizedBox(height: ZenSpacing.sm),
             Text(
               isFiltered
-                  ? 'Try another filter to view earlier practice.'
-                  : 'Complete a practice session to record your pace and accuracy.',
+                  ? 'No sessions match this filter.'
+                  : 'Finished sessions will show up here.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: tokens.textSecondary,
                   ),
@@ -331,7 +331,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             SizedBox(
               width: 200,
               child: ZenButton(
-                label: isFiltered ? 'Show All' : 'Begin Practice',
+                label: isFiltered ? 'Show All' : 'Start Practicing',
                 onPressed: () {
                   if (isFiltered) {
                     setState(() => _filter = _HistoryFilter.all);
