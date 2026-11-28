@@ -9,6 +9,7 @@ import '../../core/theme/zen_spacing.dart';
 import '../../core/theme/zen_typography.dart';
 import '../../core/utils/animations.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/zen_bottom_sheet.dart';
 import '../../core/widgets/zen_button.dart';
 import '../../core/widgets/zen_numpad.dart';
 import '../../core/widgets/zen_progress_line.dart';
@@ -21,6 +22,11 @@ class PracticeScreen extends ConsumerStatefulWidget {
   final String difficulty;
   final bool isTimed;
   final String mode;
+  final List<String>? topics;
+  final int? questionCountOverride;
+  final int? timedDurationSeconds;
+  final String? tableFocus;
+  final List<QuestionItem>? initialQuestions;
 
   const PracticeScreen({
     super.key,
@@ -28,6 +34,11 @@ class PracticeScreen extends ConsumerStatefulWidget {
     required this.difficulty,
     this.isTimed = false,
     this.mode = 'standard',
+    this.topics,
+    this.questionCountOverride,
+    this.timedDurationSeconds,
+    this.tableFocus,
+    this.initialQuestions,
   });
 
   @override
@@ -56,10 +67,12 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
 
   bool _isPaused = false;
   bool _showHint = false;
+  int _hintStepIndex = 0;
   bool _isEvaluating = false;
   bool? _lastCorrect;
 
   Timer? _timer;
+  late int _totalDurationSeconds;
   int _timeLeft = 60;
 
   late AnimationController _shakeController;
@@ -69,12 +82,23 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
   void initState() {
     super.initState();
     final settings = ref.read(settingsProvider);
-    _totalQuestions =
-        widget.mode == 'daily' ? 10 : settings.questionCount;
+    _totalDurationSeconds = widget.timedDurationSeconds ?? 60;
+    _timeLeft = _totalDurationSeconds;
+    if (widget.initialQuestions != null &&
+        widget.initialQuestions!.isNotEmpty) {
+      _totalQuestions = widget.initialQuestions!.length;
+    } else if (widget.questionCountOverride != null) {
+      _totalQuestions = widget.questionCountOverride!;
+    } else {
+      _totalQuestions =
+          widget.mode == 'daily' ? 10 : settings.questionCount;
+    }
 
     _sessionEngine = QuestionSessionEngine(
       topic: widget.topic,
       difficulty: widget.difficulty,
+      topics: widget.topics,
+      tableFocus: widget.tableFocus,
     );
 
     if (widget.mode == 'daily') {
@@ -155,7 +179,11 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
   }
 
   void _loadNextQuestion() {
-    if (widget.mode == 'daily' &&
+    if (widget.initialQuestions != null &&
+        widget.initialQuestions!.isNotEmpty &&
+        _currentQuestionIndex < widget.initialQuestions!.length) {
+      _currentQuestion = widget.initialQuestions![_currentQuestionIndex];
+    } else if (widget.mode == 'daily' &&
         _currentQuestionIndex < _dailyQuestions.length) {
       _currentQuestion = _dailyQuestions[_currentQuestionIndex];
     } else {
@@ -170,9 +198,174 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
     _lastCorrect = null;
     _isEvaluating = false;
     _showHint = false;
+    _hintStepIndex = 0;
     _questionStopwatch
       ..reset()
       ..start();
+  }
+
+  String _adaptiveTierLabel() {
+    if (widget.initialQuestions != null &&
+        widget.initialQuestions!.isNotEmpty) {
+      return 'RETRY';
+    }
+    if (_consecutiveWrong >= 2) return 'WARMUP';
+    if (_adaptiveFastStreak >= 3) return 'STRETCH';
+    if (_currentQuestionIndex < 2 && _totalQuestions >= 5) return 'WARMUP';
+    return 'CORE';
+  }
+
+  void _showTelemetrySheet() {
+    if (!_isPaused) {
+      _togglePause();
+    }
+    final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
+    final accuracy = _questionsAttempted > 0
+        ? ((_score / _questionsAttempted) * 100).round()
+        : 0;
+    final avgPace = _results.isEmpty
+        ? '0.0s'
+        : '${(_results.fold<int>(0, (s, r) => s + r.elapsedMs) / _results.length / 1000).toStringAsFixed(1)}s';
+
+    ZenBottomSheet.show(
+      context,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'LIVE TELEMETRY',
+            style: ZenTypography.monoEyebrow(tokens.textSecondary),
+          ),
+          const SizedBox(height: ZenSpacing.xs),
+          Text(
+            widget.topic,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  color: tokens.textPrimary,
+                  fontWeight: FontWeight.w500,
+                ),
+          ),
+          const SizedBox(height: ZenSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'ACCURACY',
+                      style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$accuracy%',
+                      style: ZenTypography.tabular(
+                        Theme.of(context).textTheme.titleLarge!.copyWith(
+                              color: tokens.textPrimary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'AVG PACE',
+                      style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      avgPace,
+                      style: ZenTypography.tabular(
+                        Theme.of(context).textTheme.titleLarge!.copyWith(
+                              color: tokens.textPrimary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'STREAK',
+                      style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$_consecutiveCorrect',
+                      style: ZenTypography.tabular(
+                        Theme.of(context).textTheme.titleLarge!.copyWith(
+                              color: tokens.textPrimary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: ZenSpacing.md),
+          Text(
+            'Adaptive tier: ${_adaptiveTierLabel()}',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: tokens.textSecondary,
+                ),
+          ),
+          const SizedBox(height: ZenSpacing.xl),
+          ZenButton(
+            label: 'Resume Session',
+            variant: ZenButtonVariant.primary,
+            onPressed: () {
+              Navigator.pop(context);
+              if (_isPaused) {
+                _togglePause();
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showTierExplanationSheet() {
+    final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
+    ZenBottomSheet.show(
+      context,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'ADAPTIVE PACING',
+            style: ZenTypography.monoEyebrow(tokens.textSecondary),
+          ),
+          const SizedBox(height: ZenSpacing.xs),
+          Text(
+            'Current tier: ${_adaptiveTierLabel()}',
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  color: tokens.textPrimary,
+                  fontWeight: FontWeight.w500,
+                ),
+          ),
+          const SizedBox(height: ZenSpacing.sm),
+          Text(
+            'WARMUP eases you in or steps down after misses. CORE matches your selected difficulty. STRETCH steps up when you answer 3+ quickly.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: tokens.textSoft,
+                ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _onNumber(int num) {
@@ -311,7 +504,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
     final double progress = widget.isTimed
-        ? (_timeLeft / 60.0).clamp(0.0, 1.0)
+        ? (_timeLeft / _totalDurationSeconds).clamp(0.0, 1.0)
         : (_totalQuestions > 0
             ? (_currentQuestionIndex / _totalQuestions).clamp(0.0, 1.0)
             : 0.0);
@@ -348,22 +541,29 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
                         tooltip: 'Close',
                       ),
                       // Mono status pill
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: ZenSpacing.md,
-                          vertical: ZenSpacing.xs,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tokens.surface,
-                          borderRadius: ZenRadii.fullRadius,
-                          border: Border.all(color: tokens.border, width: 1),
-                        ),
-                        child: Text(
-                          widget.isTimed
-                              ? '${_timeLeft}S  ·  SCORE $_score'
-                              : '${(_currentQuestionIndex + 1).clamp(1, _totalQuestions).toString().padLeft(2, '0')} / ${_totalQuestions.toString().padLeft(2, '0')}  ·  $_score',
-                          style: ZenTypography.tabular(
-                            ZenTypography.monoEyebrow(tokens.textPrimary),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          ZenHaptics.selection();
+                          _showTelemetrySheet();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: ZenSpacing.md,
+                            vertical: ZenSpacing.xs,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tokens.surface,
+                            borderRadius: ZenRadii.fullRadius,
+                            border: Border.all(color: tokens.border, width: 1),
+                          ),
+                          child: Text(
+                            widget.isTimed
+                                ? '${_timeLeft}S  ·  SCORE $_score'
+                                : '${(_currentQuestionIndex + 1).clamp(1, _totalQuestions).toString().padLeft(2, '0')} / ${_totalQuestions.toString().padLeft(2, '0')}  ·  $_score',
+                            style: ZenTypography.tabular(
+                              ZenTypography.monoEyebrow(tokens.textPrimary),
+                            ),
                           ),
                         ),
                       ),
@@ -404,9 +604,16 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            '${_currentQuestion.topic.toUpperCase()}  ·  ${widget.difficulty.toUpperCase()}',
-                            style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              ZenHaptics.selection();
+                              _showTierExplanationSheet();
+                            },
+                            child: Text(
+                              '${_currentQuestion.topic.toUpperCase()}  ·  ${widget.difficulty.toUpperCase()}  ·  ${_adaptiveTierLabel()}',
+                              style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                            ),
                           ),
                           const SizedBox(height: ZenSpacing.lg),
                           AnimatedBuilder(
@@ -425,35 +632,50 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
                           ),
                           const SizedBox(height: ZenSpacing.lg),
                           // Answer underline display
-                          Container(
-                            constraints: const BoxConstraints(minWidth: 160),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: ZenSpacing.lg,
-                              vertical: ZenSpacing.xs,
-                            ),
-                            decoration: BoxDecoration(
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: underlineColor,
-                                  width: underlineThickness,
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              if (_userInput.isNotEmpty &&
+                                  !_isPaused &&
+                                  !_isEvaluating) {
+                                ZenHaptics.light();
+                                setState(() => _userInput = '');
+                              }
+                            },
+                            onLongPress: () {
+                              ZenHaptics.selection();
+                              setState(() => _showHint = !_showHint);
+                            },
+                            child: Container(
+                              constraints: const BoxConstraints(minWidth: 160),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: ZenSpacing.lg,
+                                vertical: ZenSpacing.xs,
+                              ),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: underlineColor,
+                                    width: underlineThickness,
+                                  ),
                                 ),
                               ),
-                            ),
-                            child: Text(
-                              _userInput.isEmpty ? ' ' : _userInput,
-                              textAlign: TextAlign.center,
-                              style: ZenTypography.tabular(
-                                Theme.of(context)
-                                    .textTheme
-                                    .displayMedium!
-                                    .copyWith(
-                                      color: _lastCorrect == null
-                                          ? tokens.textPrimary
-                                          : (_lastCorrect!
-                                              ? tokens.success
-                                              : tokens.error),
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                              child: Text(
+                                _userInput.isEmpty ? ' ' : _userInput,
+                                textAlign: TextAlign.center,
+                                style: ZenTypography.tabular(
+                                  Theme.of(context)
+                                      .textTheme
+                                      .displayMedium!
+                                      .copyWith(
+                                        color: _lastCorrect == null
+                                            ? tokens.textPrimary
+                                            : (_lastCorrect!
+                                                ? tokens.success
+                                                : tokens.error),
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                ),
                               ),
                             ),
                           ),
@@ -468,21 +690,54 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
                           ],
                           if (_showHint) ...[
                             const SizedBox(height: ZenSpacing.lg),
-                            Container(
-                              padding: const EdgeInsets.all(ZenSpacing.md),
-                              decoration: BoxDecoration(
-                                color: tokens.surface,
-                                borderRadius: ZenRadii.mdRadius,
-                                border: Border.all(color: tokens.border, width: 1),
-                              ),
-                              child: Text(
-                                _currentQuestion.hint,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(color: tokens.textSoft),
-                              ),
+                            Builder(
+                              builder: (context) {
+                                final steps = _currentQuestion.resolvedHintSteps;
+                                final visibleCount = (_hintStepIndex + 1)
+                                    .clamp(1, steps.length);
+                                final hasMore = visibleCount < steps.length;
+                                return Container(
+                                  padding: const EdgeInsets.all(ZenSpacing.md),
+                                  decoration: BoxDecoration(
+                                    color: tokens.surface,
+                                    borderRadius: ZenRadii.mdRadius,
+                                    border: Border.all(
+                                        color: tokens.border, width: 1),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      for (int i = 0; i < visibleCount; i++) ...[
+                                        if (i > 0)
+                                          const SizedBox(height: ZenSpacing.xs),
+                                        Text(
+                                          steps[i],
+                                          textAlign: TextAlign.center,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium
+                                              ?.copyWith(color: tokens.textSoft),
+                                        ),
+                                      ],
+                                      if (hasMore) ...[
+                                        const SizedBox(height: ZenSpacing.sm),
+                                        GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () {
+                                            ZenHaptics.selection();
+                                            setState(() => _hintStepIndex++);
+                                          },
+                                          child: Text(
+                                            'Next step (${visibleCount + 1}/${steps.length})',
+                                            style: ZenTypography.monoEyebrow(
+                                                tokens.primary),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
                           ],
                         ],

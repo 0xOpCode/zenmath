@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../providers/progress_provider.dart';
 import '../theme/zen_design_tokens.dart';
 import '../theme/zen_spacing.dart';
 import '../utils/animations.dart';
 import '../utils/haptics.dart';
 
-class ScaffoldWithNavBar extends StatelessWidget {
+class ScaffoldWithNavBar extends ConsumerWidget {
   final Widget child;
 
   const ScaffoldWithNavBar({
@@ -14,7 +16,7 @@ class ScaffoldWithNavBar extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
     final selectedIndex = _calculateSelectedIndex(context);
 
@@ -51,9 +53,13 @@ class ScaffoldWithNavBar extends StatelessWidget {
                     label: 'Play',
                     isSelected: selectedIndex == 0,
                     onTap: () {
+                      ZenHaptics.selection();
                       if (selectedIndex != 0) {
-                        ZenHaptics.selection();
                         context.go('/play');
+                      } else {
+                        ref
+                            .read(activeTabReselectProvider.notifier)
+                            .update((s) => (tabIndex: 0, nonce: s.nonce + 1));
                       }
                     },
                     tokens: tokens,
@@ -65,9 +71,13 @@ class ScaffoldWithNavBar extends StatelessWidget {
                     label: 'History',
                     isSelected: selectedIndex == 1,
                     onTap: () {
+                      ZenHaptics.selection();
                       if (selectedIndex != 1) {
-                        ZenHaptics.selection();
                         context.go('/history');
+                      } else {
+                        ref
+                            .read(activeTabReselectProvider.notifier)
+                            .update((s) => (tabIndex: 1, nonce: s.nonce + 1));
                       }
                     },
                     tokens: tokens,
@@ -79,9 +89,13 @@ class ScaffoldWithNavBar extends StatelessWidget {
                     label: 'Stats',
                     isSelected: selectedIndex == 2,
                     onTap: () {
+                      ZenHaptics.selection();
                       if (selectedIndex != 2) {
-                        ZenHaptics.selection();
                         context.go('/stats');
+                      } else {
+                        ref
+                            .read(activeTabReselectProvider.notifier)
+                            .update((s) => (tabIndex: 2, nonce: s.nonce + 1));
                       }
                     },
                     tokens: tokens,

@@ -27,6 +27,33 @@ void main() {
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 final _shellNavigatorKey = GlobalKey<NavigatorState>();
 
+CustomTransitionPage<void> _zenTransitionPage(
+  BuildContext context,
+  GoRouterState state,
+  Widget child,
+) {
+  final animationsEnabled = ProviderScope.containerOf(context, listen: false)
+      .read(settingsProvider)
+      .animationsEnabled;
+  final reduceMotion =
+      !animationsEnabled || MediaQuery.disableAnimationsOf(context);
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (reduceMotion) return child;
+      final tween = Tween(begin: const Offset(0.0, 0.06), end: Offset.zero)
+          .chain(CurveTween(curve: ZenAnimations.easeOutEditorial));
+      return FadeTransition(
+        opacity: animation,
+        child: SlideTransition(position: animation.drive(tween), child: child),
+      );
+    },
+    transitionDuration:
+        reduceMotion ? Duration.zero : ZenAnimations.pageTransition,
+  );
+}
+
 final _router = GoRouter(
   navigatorKey: _rootNavigatorKey,
   initialLocation: '/splash',
@@ -65,33 +92,20 @@ final _router = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       pageBuilder: (context, state) {
         final extra = state.extra as Map<String, dynamic>?;
-        final animationsEnabled = ProviderScope.containerOf(context, listen: false)
-            .read(settingsProvider)
-            .animationsEnabled;
-        final reduceMotion =
-            !animationsEnabled || MediaQuery.disableAnimationsOf(context);
         final page = PracticeScreen(
           topic: extra?['topic'] as String? ?? 'Addition',
           difficulty: extra?['difficulty'] as String? ?? 'easy',
           isTimed: extra?['isTimed'] as bool? ?? false,
           mode: extra?['mode'] as String? ?? 'standard',
+          topics: (extra?['topics'] as List?)?.whereType<String>().toList(),
+          questionCountOverride: extra?['questionCountOverride'] as int?,
+          timedDurationSeconds: extra?['timedDurationSeconds'] as int?,
+          tableFocus: extra?['tableFocus'] as String?,
+          initialQuestions: extra?['initialQuestions'] is List<QuestionItem>
+              ? extra!['initialQuestions'] as List<QuestionItem>
+              : null,
         );
-        return CustomTransitionPage(
-          key: state.pageKey,
-          child: page,
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            if (reduceMotion) return child;
-            final tween = Tween(begin: const Offset(0.0, 0.06), end: Offset.zero)
-                .chain(CurveTween(curve: ZenAnimations.easeOutEditorial));
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(position: animation.drive(tween), child: child),
-            );
-          },
-          transitionDuration: reduceMotion
-              ? Duration.zero
-              : ZenAnimations.pageTransition,
-        );
+        return _zenTransitionPage(context, state, page);
       },
     ),
     GoRoute(
@@ -99,11 +113,6 @@ final _router = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       pageBuilder: (context, state) {
         final extra = state.extra as Map<String, dynamic>?;
-        final animationsEnabled = ProviderScope.containerOf(context, listen: false)
-            .read(settingsProvider)
-            .animationsEnabled;
-        final reduceMotion =
-            !animationsEnabled || MediaQuery.disableAnimationsOf(context);
         final rawResults = extra?['resultsList'] ?? extra?['results'];
         final resultsList = rawResults is List<SessionQuestionResult>
             ? rawResults
@@ -119,22 +128,7 @@ final _router = GoRouter(
           xpEarned: extra?['xpEarned'] as int?,
           bestStreak: extra?['bestStreak'] as int?,
         );
-        return CustomTransitionPage(
-          key: state.pageKey,
-          child: page,
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            if (reduceMotion) return child;
-            final tween = Tween(begin: const Offset(0.0, 0.06), end: Offset.zero)
-                .chain(CurveTween(curve: ZenAnimations.easeOutEditorial));
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(position: animation.drive(tween), child: child),
-            );
-          },
-          transitionDuration: reduceMotion
-              ? Duration.zero
-              : ZenAnimations.pageTransition,
-        );
+        return _zenTransitionPage(context, state, page);
       },
     ),
   ],

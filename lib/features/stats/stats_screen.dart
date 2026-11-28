@@ -1,14 +1,18 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/zen_design_tokens.dart';
 import '../../core/theme/zen_spacing.dart';
 import '../../core/theme/zen_typography.dart';
+import '../../core/widgets/zen_bottom_sheet.dart';
+import '../../core/widgets/zen_button.dart';
 import '../../core/widgets/zen_card.dart';
 import '../../core/widgets/zen_progress_line.dart';
 import '../../core/widgets/zen_segmented_control.dart';
 import '../../core/widgets/zen_skeleton.dart';
+import '../../data/models/session_score.dart';
 import '../../data/models/topic_stats.dart';
 import '../../providers/progress_provider.dart';
 
@@ -21,9 +25,30 @@ class StatsScreen extends ConsumerStatefulWidget {
 
 class _StatsScreenState extends ConsumerState<StatsScreen> {
   int _selectedDays = 7; // 7, 30, 0 (All Time)
+  DateTime? _selectedDay;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<({int tabIndex, int nonce})>(
+      activeTabReselectProvider,
+      (prev, next) {
+        if (next.tabIndex == 2 && _scrollController.hasClients) {
+          _scrollController.animateTo(
+            0,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      },
+    );
+
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
     final statsAsync = ref.watch(statsProvider(_selectedDays));
     final heatmapAsync = ref.watch(heatmapProvider);
@@ -39,6 +64,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: CustomScrollView(
+              controller: _scrollController,
               slivers: [
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
@@ -185,19 +211,30 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                       final day = days[index];
                       final count = map[day] ?? 0;
                       final Color fill = _heatmapColor(context, count);
-                      return Tooltip(
-                        message:
-                            '${DateFormat('MMM d').format(day)}: $count questions',
+                      final bool isSelected = _selectedDay != null &&
+                          _selectedDay!.year == day.year &&
+                          _selectedDay!.month == day.month &&
+                          _selectedDay!.day == day.day;
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() => _selectedDay = day);
+                          _showDayDetailSheet(context, tokens, day);
+                        },
                         child: Container(
                           decoration: BoxDecoration(
                             color: fill,
                             borderRadius: BorderRadius.circular(6),
-                            border: count > 0
-                                ? null
-                                : Border.all(
-                                    color: tokens.border,
-                                    width: 0.5,
-                                  ),
+                            border: isSelected
+                                ? Border.all(
+                                    color: tokens.primary,
+                                    width: 1.5,
+                                  )
+                                : (count > 0
+                                    ? null
+                                    : Border.all(
+                                        color: tokens.border,
+                                        width: 0.5,
+                                      )),
                           ),
                         ),
                       );
@@ -380,6 +417,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 tokens,
                 label: 'SESSIONS',
                 value: '$totalSessions',
+                onTap: () => context.go('/history'),
               ),
             ),
             const SizedBox(width: ZenSpacing.md),
@@ -408,6 +446,11 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 label: 'BEST STREAK',
                 value: '$bestStreak d',
                 valueColor: tokens.primary,
+                onTap: () => _showStreakMilestonesSheet(
+                  context,
+                  tokens,
+                  bestStreak,
+                ),
               ),
             ),
             const SizedBox(width: ZenSpacing.md),
@@ -432,8 +475,9 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     required String label,
     required String value,
     Color? valueColor,
+    VoidCallback? onTap,
   }) {
-    return ZenCard(
+    final card = ZenCard(
       padding: const EdgeInsets.all(ZenSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -455,6 +499,8 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         ],
       ),
     );
+    if (onTap == null) return card;
+    return GestureDetector(onTap: onTap, child: card);
   }
 
   Widget _buildChart(
@@ -480,6 +526,38 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       LineChartData(
         minY: 0,
         maxY: 100,
+        lineTouchData: LineTouchData(
+          handleBuiltInTouches: true,
+          touchTooltipData: LineTouchTooltipData(
+            getTooltipColor: (_) => tokens.surface,
+            tooltipBorder: BorderSide(color: tokens.borderStrong, width: 1),
+            tooltipRoundedRadius: ZenRadii.sm,
+            getTooltipItems: (touchedSpots) {
+              return touchedSpots.map((spot) {
+                final idx = spot.spotIndex;
+                String dateLabel = 'Session ${idx + 1}';
+                if (idx >= 0 && idx < chartData.length) {
+                  final rawTs = chartData[idx]['timestamp'] ?? chartData[idx]['date'];
+                  if (rawTs is DateTime) {
+                    dateLabel = DateFormat('MMM d').format(rawTs);
+                  } else if (rawTs is String) {
+                    final parsed = DateTime.tryParse(rawTs);
+                    if (parsed != null) {
+                      dateLabel = DateFormat('MMM d').format(parsed);
+                    }
+                  }
+                }
+                final pct = spot.y.round();
+                return LineTooltipItem(
+                  '$dateLabel: $pct%',
+                  ZenTypography.tabular(
+                    ZenTypography.monoEyebrow(tokens.textPrimary),
+                  ),
+                );
+              }).toList();
+            },
+          ),
+        ),
         gridData: FlGridData(
           show: true,
           drawVerticalLine: false,
@@ -587,7 +665,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               children: [
                 Divider(height: 1, thickness: 1, color: tokens.border),
                 for (final ts in topics) ...[
-                  _TopicMasteryRow(topicStats: ts),
+                  _TopicMasteryRow(
+                    topicStats: ts,
+                    onTap: () => _showTopicActionsSheet(context, tokens, ts),
+                  ),
                   Divider(height: 1, thickness: 1, color: tokens.border),
                 ],
               ],
@@ -609,12 +690,353 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       ],
     );
   }
+  void _showDayDetailSheet(
+    BuildContext context,
+    ZenDesignTokens tokens,
+    DateTime day,
+  ) {
+    ZenBottomSheet.show(
+      context,
+      child: Consumer(
+        builder: (context, ref, _) {
+          final detailAsync = ref.watch(dailyDetailProvider(day));
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'DAILY LOG',
+                style: ZenTypography.monoEyebrow(tokens.textSecondary),
+              ),
+              const SizedBox(height: ZenSpacing.xs),
+              Text(
+                DateFormat('EEEE, MMM d').format(day),
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: tokens.textPrimary,
+                    ),
+              ),
+              const SizedBox(height: ZenSpacing.lg),
+              detailAsync.when(
+                data: (detail) {
+                  final qCount = detail['questionsAnswered'] as int? ?? 0;
+                  final correct = detail['correctAnswers'] as int? ?? 0;
+                  final xp = detail['xpEarned'] as int? ?? 0;
+                  final sessions =
+                      (detail['sessions'] as List?)?.cast<SessionScore>() ?? [];
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ZenCard(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: ZenSpacing.md,
+                          horizontal: ZenSpacing.sm,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _SheetStat(
+                                label: 'QUESTIONS',
+                                value: '$qCount',
+                                tokens: tokens,
+                              ),
+                            ),
+                            Expanded(
+                              child: _SheetStat(
+                                label: 'CORRECT',
+                                value: '$correct',
+                                valueColor: tokens.success,
+                                tokens: tokens,
+                              ),
+                            ),
+                            Expanded(
+                              child: _SheetStat(
+                                label: 'XP EARNED',
+                                value: '+$xp',
+                                valueColor: tokens.primary,
+                                tokens: tokens,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: ZenSpacing.md),
+                      if (sessions.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: ZenSpacing.md,
+                          ),
+                          child: Text(
+                            'No sessions recorded on this day.',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(color: tokens.textSecondary),
+                          ),
+                        )
+                      else
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 220),
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: sessions.length,
+                            separatorBuilder: (_, __) => Divider(
+                              height: 1,
+                              thickness: 1,
+                              color: tokens.border,
+                            ),
+                            itemBuilder: (context, i) {
+                              final s = sessions[i];
+                              final pct = (s.accuracy * 100).round();
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: ZenSpacing.sm,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            s.topic,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleSmall
+                                                ?.copyWith(
+                                                  color: tokens.textPrimary,
+                                                ),
+                                          ),
+                                          Text(
+                                            '${s.difficulty.toUpperCase()} · ${DateFormat('HH:mm').format(s.timestamp)}',
+                                            style: ZenTypography.monoEyebrow(
+                                              tokens.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Text(
+                                      '$pct%',
+                                      style: ZenTypography.tabular(
+                                        Theme.of(context)
+                                            .textTheme
+                                            .titleMedium!
+                                            .copyWith(
+                                              color: pct >= 80
+                                                  ? tokens.success
+                                                  : tokens.textPrimary,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                    ],
+                  );
+                },
+                loading: () => const ZenSkeleton(
+                  width: double.infinity,
+                  height: 100,
+                  borderRadius: 12,
+                ),
+                error: (_, __) => Text(
+                  'Unable to load daily details.',
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(color: tokens.textSecondary),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _showStreakMilestonesSheet(
+    BuildContext context,
+    ZenDesignTokens tokens,
+    int bestStreak,
+  ) {
+    const milestones = [7, 14, 30, 100];
+    ZenBottomSheet.show(
+      context,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'CONSISTENCY',
+            style: ZenTypography.monoEyebrow(tokens.textSecondary),
+          ),
+          const SizedBox(height: ZenSpacing.xs),
+          Text(
+            'Streak Milestones',
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  color: tokens.textPrimary,
+                ),
+          ),
+          const SizedBox(height: ZenSpacing.lg),
+          for (final target in milestones) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: ZenSpacing.sm),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '$target-Day Streak',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(color: tokens.textPrimary),
+                      ),
+                      Text(
+                        bestStreak >= target
+                            ? 'REACHED'
+                            : '${bestStreak.clamp(0, target)} / $target d',
+                        style: ZenTypography.tabular(
+                          ZenTypography.monoEyebrow(
+                            bestStreak >= target
+                                ? tokens.success
+                                : tokens.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: ZenSpacing.xs),
+                  ZenProgressLine(
+                    progress: (bestStreak / target).clamp(0.0, 1.0),
+                    height: 2.0,
+                    color: bestStreak >= target
+                        ? tokens.success
+                        : tokens.primary,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _showTopicActionsSheet(
+    BuildContext context,
+    ZenDesignTokens tokens,
+    TopicStats topicStats,
+  ) {
+    final pct = (topicStats.averageAccuracy.clamp(0.0, 1.0) * 100).round();
+    ZenBottomSheet.show(
+      context,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'TOPIC MASTERY',
+            style: ZenTypography.monoEyebrow(tokens.textSecondary),
+          ),
+          const SizedBox(height: ZenSpacing.xs),
+          Text(
+            topicStats.topic,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  color: tokens.textPrimary,
+                ),
+          ),
+          const SizedBox(height: ZenSpacing.xs),
+          Text(
+            '${topicStats.totalPlayed} questions · $pct% average accuracy',
+            style: Theme.of(context)
+                .textTheme
+                .bodyMedium
+                ?.copyWith(color: tokens.textSecondary),
+          ),
+          const SizedBox(height: ZenSpacing.xl),
+          ZenButton(
+            label: 'Practice ${topicStats.topic}',
+            variant: ZenButtonVariant.primary,
+            onPressed: () {
+              Navigator.of(context).pop();
+              context.go(
+                '/practice',
+                extra: {
+                  'topic': topicStats.topic,
+                  'difficulty': 'Medium',
+                  'isTimed': false,
+                  'mode': 'standard',
+                },
+              );
+            },
+          ),
+          const SizedBox(height: ZenSpacing.sm),
+          ZenButton(
+            label: 'View ${topicStats.topic} History',
+            variant: ZenButtonVariant.secondary,
+            onPressed: () {
+              ref.read(historyTopicFilterProvider.notifier).state =
+                  topicStats.topic;
+              Navigator.of(context).pop();
+              context.go('/history');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SheetStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final ZenDesignTokens tokens;
+
+  const _SheetStat({
+    required this.label,
+    required this.value,
+    this.valueColor,
+    required this.tokens,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: ZenTypography.monoEyebrow(tokens.textSecondary)),
+        const SizedBox(height: ZenSpacing.xxs),
+        Text(
+          value,
+          style: ZenTypography.tabular(
+            Theme.of(context).textTheme.titleLarge!.copyWith(
+                  color: valueColor ?? tokens.textPrimary,
+                  fontWeight: FontWeight.w500,
+                ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _TopicMasteryRow extends StatelessWidget {
   final TopicStats topicStats;
+  final VoidCallback onTap;
 
-  const _TopicMasteryRow({required this.topicStats});
+  const _TopicMasteryRow({
+    required this.topicStats,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -623,9 +1045,11 @@ class _TopicMasteryRow extends StatelessWidget {
     final pct = (acc * 100).round();
     final barColor = acc >= 0.8 ? tokens.success : tokens.primary;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: ZenSpacing.md),
-      child: Column(
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: ZenSpacing.md),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -662,6 +1086,7 @@ class _TopicMasteryRow extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }

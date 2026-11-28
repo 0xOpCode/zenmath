@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../core/models/xp_calculator.dart';
 import '../../core/theme/zen_design_tokens.dart';
 import '../../core/theme/zen_spacing.dart';
 import '../../core/theme/zen_typography.dart';
 import '../../core/utils/animations.dart';
+import '../../core/widgets/zen_bottom_sheet.dart';
 import '../../core/widgets/zen_button.dart';
+import '../../core/widgets/zen_card.dart';
 import '../../core/widgets/zen_skeleton.dart';
 import '../../data/models/session_score.dart';
 import '../../providers/progress_provider.dart';
@@ -23,6 +26,13 @@ class HistoryScreen extends ConsumerStatefulWidget {
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   _HistoryFilter _filter = _HistoryFilter.all;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   Future<void> _onRefresh() async {
     ref.invalidate(sessionsProvider);
@@ -44,23 +54,46 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     return DateFormat('MMM d, yyyy').format(date).toUpperCase();
   }
 
-  List<SessionScore> _applyFilter(List<SessionScore> sessions) {
+  List<SessionScore> _applyFilter(
+    List<SessionScore> sessions,
+    String? topicFilter,
+  ) {
+    var result = sessions;
+    if (topicFilter != null && topicFilter.isNotEmpty) {
+      result = result
+          .where((s) => s.topic.toLowerCase() == topicFilter.toLowerCase())
+          .toList();
+    }
     switch (_filter) {
       case _HistoryFilter.all:
-        return sessions;
+        return result;
       case _HistoryFilter.timed:
-        return sessions.where((s) => s.mode == 'timed').toList();
+        return result.where((s) => s.mode == 'timed').toList();
       case _HistoryFilter.daily:
-        return sessions.where((s) => s.mode == 'daily').toList();
+        return result.where((s) => s.mode == 'daily').toList();
       case _HistoryFilter.needsReview:
-        return sessions.where((s) => s.accuracy < 0.8).toList();
+        return result.where((s) => s.accuracy < 0.8).toList();
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<({int tabIndex, int nonce})>(
+      activeTabReselectProvider,
+      (prev, next) {
+        if (next.tabIndex == 1 && _scrollController.hasClients) {
+          _scrollController.animateTo(
+            0,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      },
+    );
+
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
     final sessionsAsync = ref.watch(sessionsProvider);
+    final topicFilter = ref.watch(historyTopicFilterProvider);
     final settings = ref.watch(settingsProvider);
     final reduceMotion = ZenAnimations.shouldReduceMotion(
       context,
@@ -137,6 +170,39 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                           () => _filter = _HistoryFilter.needsReview,
                         ),
                       ),
+                      if (topicFilter != null && topicFilter.isNotEmpty) ...[
+                        const SizedBox(width: ZenSpacing.sm),
+                        GestureDetector(
+                          onTap: () {
+                            ref.read(historyTopicFilterProvider.notifier).state =
+                                null;
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: ZenSpacing.md,
+                              vertical: ZenSpacing.xs + 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: tokens.primary.withValues(alpha: 0.12),
+                              borderRadius: ZenRadii.fullRadius,
+                              border: Border.all(
+                                color: tokens.primary,
+                                width: 1,
+                              ),
+                            ),
+                            child: Text(
+                              'Topic: $topicFilter  Clear',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: tokens.primary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -153,7 +219,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         );
                       }
 
-                      final filtered = _applyFilter(sessions);
+                      final filtered = _applyFilter(sessions, topicFilter);
                       if (filtered.isEmpty) {
                         return _buildEmptyState(
                           context,
@@ -168,6 +234,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         color: tokens.primary,
                         backgroundColor: tokens.surface,
                         child: ListView.builder(
+                          controller: _scrollController,
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: EdgeInsets.fromLTRB(
                             ZenSpacing.xl,
@@ -221,6 +288,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                                   session: session,
                                   index: index,
                                   reduceMotion: reduceMotion,
+                                  onTap: () => _showSessionDetailSheet(
+                                    context,
+                                    tokens,
+                                    session,
+                                  ),
                                 ),
                                 Divider(
                                   height: 1,
@@ -334,6 +406,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 label: isFiltered ? 'Show All' : 'Start Practicing',
                 onPressed: () {
                   if (isFiltered) {
+                    ref.read(historyTopicFilterProvider.notifier).state = null;
                     setState(() => _filter = _HistoryFilter.all);
                   } else {
                     context.go('/play');
@@ -343,6 +416,220 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showSessionDetailSheet(
+    BuildContext context,
+    ZenDesignTokens tokens,
+    SessionScore session,
+  ) {
+    final pct = (session.accuracy * 100).round();
+    final pace = session.totalQuestions > 0 && session.durationSeconds > 0
+        ? '${(session.durationSeconds / session.totalQuestions).toStringAsFixed(1)}s/q'
+        : '-';
+    final breakdown = XpCalculator.calculateBreakdown(
+      topic: session.topic,
+      difficulty: session.difficulty,
+      score: session.score,
+      totalQuestions: session.totalQuestions,
+      durationSeconds: session.durationSeconds,
+      mode: session.mode,
+    );
+
+    ZenBottomSheet.show(
+      context,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${session.difficulty.toUpperCase()} · ${session.mode.toUpperCase()}',
+            style: ZenTypography.monoEyebrow(tokens.textSecondary),
+          ),
+          const SizedBox(height: ZenSpacing.xs),
+          Text(
+            session.topic,
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  color: tokens.textPrimary,
+                ),
+          ),
+          const SizedBox(height: ZenSpacing.xs),
+          Text(
+            DateFormat('MMM d, yyyy · HH:mm').format(session.timestamp),
+            style: Theme.of(context)
+                .textTheme
+                .bodyMedium
+                ?.copyWith(color: tokens.textSecondary),
+          ),
+          const SizedBox(height: ZenSpacing.lg),
+          ZenCard(
+            padding: const EdgeInsets.symmetric(
+              vertical: ZenSpacing.md,
+              horizontal: ZenSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _HistorySheetStat(
+                    label: 'SCORE',
+                    value: '${session.score}/${session.totalQuestions}',
+                    tokens: tokens,
+                  ),
+                ),
+                Expanded(
+                  child: _HistorySheetStat(
+                    label: 'ACCURACY',
+                    value: '$pct%',
+                    valueColor: pct >= 80 ? tokens.success : tokens.textPrimary,
+                    tokens: tokens,
+                  ),
+                ),
+                Expanded(
+                  child: _HistorySheetStat(
+                    label: 'PACE',
+                    value: pace,
+                    tokens: tokens,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: ZenSpacing.md),
+          ZenCard(
+            padding: const EdgeInsets.all(ZenSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'ESTIMATED XP',
+                      style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                    ),
+                    Text(
+                      '+${breakdown.totalXp} XP',
+                      style: ZenTypography.tabular(
+                        ZenTypography.monoEyebrow(tokens.primary),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: ZenSpacing.sm),
+                _XpLine(
+                  label: 'Base (${breakdown.difficultyMultiplier}x diff, ${breakdown.topicWeight}x topic)',
+                  value: '+${breakdown.baseXp}',
+                  tokens: tokens,
+                ),
+                if (breakdown.accuracyBonus > 0)
+                  _XpLine(
+                    label: 'Accuracy Bonus',
+                    value: '+${breakdown.accuracyBonus}',
+                    tokens: tokens,
+                  ),
+                if (breakdown.paceBonus > 0)
+                  _XpLine(
+                    label: 'Pace Bonus',
+                    value: '+${breakdown.paceBonus}',
+                    tokens: tokens,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: ZenSpacing.xl),
+          ZenButton(
+            label: 'Practice Again',
+            variant: ZenButtonVariant.primary,
+            onPressed: () {
+              Navigator.of(context).pop();
+              context.go(
+                '/practice',
+                extra: {
+                  'topic': session.topic,
+                  'difficulty': session.difficulty,
+                  'isTimed': session.mode == 'timed',
+                  'mode': session.mode,
+                },
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HistorySheetStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final ZenDesignTokens tokens;
+
+  const _HistorySheetStat({
+    required this.label,
+    required this.value,
+    this.valueColor,
+    required this.tokens,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: ZenTypography.monoEyebrow(tokens.textSecondary)),
+        const SizedBox(height: ZenSpacing.xxs),
+        Text(
+          value,
+          style: ZenTypography.tabular(
+            Theme.of(context).textTheme.titleLarge!.copyWith(
+                  color: valueColor ?? tokens.textPrimary,
+                  fontWeight: FontWeight.w500,
+                ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _XpLine extends StatelessWidget {
+  final String label;
+  final String value;
+  final ZenDesignTokens tokens;
+
+  const _XpLine({
+    required this.label,
+    required this.value,
+    required this.tokens,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: tokens.textSecondary),
+          ),
+          Text(
+            value,
+            style: ZenTypography.tabular(
+              Theme.of(context)
+                  .textTheme
+                  .bodySmall!
+                  .copyWith(color: tokens.textPrimary),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -395,11 +682,13 @@ class _SessionLedgerRow extends StatefulWidget {
   final SessionScore session;
   final int index;
   final bool reduceMotion;
+  final VoidCallback onTap;
 
   const _SessionLedgerRow({
     required this.session,
     required this.index,
     required this.reduceMotion,
+    required this.onTap,
   });
 
   @override
@@ -478,9 +767,11 @@ class _SessionLedgerRowState extends State<_SessionLedgerRow>
       opacity: _fadeAnimation,
       child: SlideTransition(
         position: _slideAnimation,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: ZenSpacing.md),
-          child: Row(
+        child: InkWell(
+          onTap: widget.onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: ZenSpacing.md),
+            child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
@@ -515,6 +806,7 @@ class _SessionLedgerRowState extends State<_SessionLedgerRow>
               ),
             ],
           ),
+        ),
         ),
       ),
     );

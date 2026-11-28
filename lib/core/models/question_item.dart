@@ -6,13 +6,18 @@ class QuestionItem {
   final String prompt;
   final int answer;
   final String hint;
+  final List<String> hintSteps;
 
   const QuestionItem({
     required this.topic,
     required this.prompt,
     required this.answer,
     required this.hint,
+    this.hintSteps = const [],
   });
+
+  List<String> get resolvedHintSteps =>
+      hintSteps.isNotEmpty ? hintSteps : [hint];
 }
 
 class SessionQuestionResult {
@@ -101,6 +106,7 @@ class QuestionGenerator {
     required String topic,
     required String difficulty,
     Random? random,
+    String? tableFocus,
   }) {
     final rng = random ?? Random();
 
@@ -116,7 +122,7 @@ class QuestionGenerator {
       case 'Subtraction':
         return _genSubtraction(difficulty, rng);
       case 'Multiplication':
-        return _genMultiplication(difficulty, rng);
+        return _genMultiplication(difficulty, rng, tableFocus: tableFocus);
       case 'Division':
         return _genDivision(difficulty, rng);
       case 'Percentages':
@@ -130,7 +136,7 @@ class QuestionGenerator {
       case 'Powers & Roots':
         return _genPowersAndRoots(difficulty, rng);
       case 'Speed Tables':
-        return _genSpeedTables(difficulty, rng);
+        return _genSpeedTables(difficulty, rng, tableFocus: tableFocus);
       default:
         return _genAddition(difficulty, rng);
     }
@@ -166,20 +172,34 @@ class QuestionGenerator {
     final tensB = (b ~/ 10) * 10;
     final onesSum = (a % 10) + (b % 10);
     final String hint;
+    final List<String> hintSteps;
     if (b % 10 >= 8) {
       final rounded = ((b + 9) ~/ 10) * 10;
       final diff = rounded - b;
       hint = 'Round $b up to $rounded: ($a + $rounded = ${a + rounded}), then subtract $diff.';
+      hintSteps = [
+        'Round $b up to $rounded (+$diff).',
+        'Compute $a + $rounded = ${a + rounded}, then subtract $diff.',
+      ];
     } else if (a + b >= 90 && (a + b) <= 110) {
       hint = 'Use complement to 100: $a + ${100 - a} = 100, then adjust by ${(a + b) - 100}.';
+      hintSteps = [
+        'Bridge $a to 100 by adding ${100 - a}.',
+        'Adjust from 100 by ${(a + b) - 100}.',
+      ];
     } else {
       hint = 'Add tens ($tensA + $tensB = ${tensA + tensB}), then add ones ($onesSum).';
+      hintSteps = [
+        'Split into tens ($tensA + $tensB) and ones (${a % 10} + ${b % 10}).',
+        'Combine ${tensA + tensB} + $onesSum.',
+      ];
     }
     return QuestionItem(
       topic: 'Addition',
       prompt: '$a + $b',
       answer: a + b,
       hint: hint,
+      hintSteps: hintSteps,
     );
   }
 
@@ -197,25 +217,58 @@ class QuestionGenerator {
       b = rng.nextInt(a - 40) + 35;
     }
     final String hint;
+    final List<String> hintSteps;
     if (b % 10 >= 7) {
       final rounded = ((b + 9) ~/ 10) * 10;
       final diff = rounded - b;
       hint = 'Subtract $rounded from $a (= ${a - rounded}), then add back $diff.';
+      hintSteps = [
+        'Round $b up to $rounded (+$diff).',
+        'Compute $a − $rounded = ${a - rounded}, then add back $diff.',
+      ];
     } else {
-      hint = 'Count up from $b to $a, or subtract ${b ~/ 10 * 10} then ${b % 10}.';
+      final tensB = (b ~/ 10) * 10;
+      final onesB = b % 10;
+      hint = 'Count up from $b to $a, or subtract $tensB then $onesB.';
+      hintSteps = [
+        'Break $b into $tensB + $onesB.',
+        'Subtract $tensB from $a (= ${a - tensB}), then subtract $onesB.',
+      ];
     }
     return QuestionItem(
       topic: 'Subtraction',
       prompt: '$a − $b',
       answer: a - b,
       hint: hint,
+      hintSteps: hintSteps,
     );
   }
 
-  static QuestionItem _genMultiplication(String difficulty, Random rng) {
+  static QuestionItem _genMultiplication(
+    String difficulty,
+    Random rng, {
+    String? tableFocus,
+  }) {
+    if (tableFocus == 'squares') {
+      return _genSquareTable(difficulty, rng, topicName: 'Multiplication');
+    }
+
     final int a;
     final int b;
-    if (difficulty == 'easy') {
+    if (tableFocus == '12x') {
+      a = rng.nextInt(11) + 2;
+      b = rng.nextInt(11) + 2;
+    } else if (tableFocus == '13_15') {
+      a = rng.nextInt(3) + 13;
+      b = difficulty == 'easy'
+          ? rng.nextInt(8) + 2
+          : (difficulty == 'medium' ? rng.nextInt(10) + 3 : rng.nextInt(12) + 4);
+    } else if (tableFocus == '16_20') {
+      a = rng.nextInt(5) + 16;
+      b = difficulty == 'easy'
+          ? rng.nextInt(8) + 2
+          : (difficulty == 'medium' ? rng.nextInt(10) + 3 : rng.nextInt(12) + 4);
+    } else if (difficulty == 'easy') {
       a = rng.nextInt(9) + 2;
       b = rng.nextInt(9) + 2;
     } else if (difficulty == 'medium') {
@@ -226,18 +279,34 @@ class QuestionGenerator {
       b = rng.nextInt(13) + 6;
     }
     final String hint;
+    final List<String> hintSteps;
     if (b >= 10) {
-      hint = 'Split $b into ${b ~/ 10 * 10} + ${b % 10}: ($a × ${b ~/ 10 * 10}) + ($a × ${b % 10}).';
+      final tensB = (b ~/ 10) * 10;
+      final onesB = b % 10;
+      hint = 'Split $b into $tensB + $onesB: ($a × $tensB) + ($a × $onesB).';
+      hintSteps = [
+        'Decompose $b into $tensB + $onesB.',
+        'Add ($a × $tensB = ${a * tensB}) and ($a × $onesB = ${a * onesB}).',
+      ];
     } else if (a % 2 == 0 && b == 5) {
       hint = 'Halve $a (= ${a ~/ 2}) and multiply by 10.';
+      hintSteps = [
+        'Use 5 = 10 ÷ 2: halve $a first.',
+        'Multiply ${a ~/ 2} × 10.',
+      ];
     } else {
       hint = 'Think of $a × $b as $b groups of $a.';
+      hintSteps = [
+        'Use a nearby anchor: $a × ${b - 1} = ${a * (b - 1)}.',
+        'Add one more $a to ${a * (b - 1)}.',
+      ];
     }
     return QuestionItem(
       topic: 'Multiplication',
       prompt: '$a × $b',
       answer: a * b,
       hint: hint,
+      hintSteps: hintSteps,
     );
   }
 
@@ -260,6 +329,10 @@ class QuestionGenerator {
       prompt: '$dividend ÷ $divisor',
       answer: quotient,
       hint: 'Ask: what number multiplied by $divisor equals $dividend?',
+      hintSteps: [
+        'Rewrite as $divisor × ? = $dividend.',
+        'Test $divisor × 10 = ${divisor * 10} and adjust to reach $dividend.',
+      ],
     );
   }
 
@@ -283,6 +356,10 @@ class QuestionGenerator {
       prompt: '$p% of $base',
       answer: ans,
       hint: 'Find 10% (${base ~/ 10}) or 1% (${base ~/ 100}) first, then scale to $p%.',
+      hintSteps: [
+        'Find 10% of $base (= ${base ~/ 10}) or 1% (= ${base ~/ 100}).',
+        'Scale that unit to $p%.',
+      ],
     );
   }
 
@@ -334,6 +411,10 @@ class QuestionGenerator {
       prompt: '$num/$den of $whole',
       answer: ans,
       hint: 'Divide $whole by $den (= $mult), then multiply by $num.',
+      hintSteps: [
+        'Find 1/$den of $whole: $whole ÷ $den = $mult.',
+        'Multiply $mult × $num.',
+      ],
     );
   }
 
@@ -352,11 +433,16 @@ class QuestionGenerator {
     }
     final d = decimals[rng.nextInt(decimals.length)];
     final ans = (d * factor).round();
+    final scaled = (d * 100).round();
     return QuestionItem(
       topic: 'Decimals',
       prompt: '$d × $factor',
       answer: ans,
       hint: 'Convert $d to a simple fraction or multiply by 100 then divide.',
+      hintSteps: [
+        'Rewrite $d as $scaled / 100.',
+        'Compute ($scaled × $factor) ÷ 100.',
+      ],
     );
   }
 
@@ -372,6 +458,10 @@ class QuestionGenerator {
           prompt: 'x + $a = $b',
           answer: x,
           hint: 'Subtract $a from both sides: x = $b − $a.',
+          hintSteps: [
+            'Isolate x by undoing + $a.',
+            'Compute $b − $a.',
+          ],
         );
       } else if (form == 1) {
         final a = rng.nextInt(15) + 3;
@@ -381,6 +471,10 @@ class QuestionGenerator {
           prompt: 'x − $a = ${b - 2 * a > 0 ? b - 2 * a : x}',
           answer: b - 2 * a > 0 ? b - a : x + a,
           hint: 'Add $a to both sides to isolate x.',
+          hintSteps: [
+            'Isolate x by undoing − $a.',
+            'Add $a to ${b - 2 * a > 0 ? b - 2 * a : x}.',
+          ],
         );
       } else if (form == 2) {
         final b = rng.nextInt(15) + 3;
@@ -390,6 +484,10 @@ class QuestionGenerator {
           prompt: '$a − x = $b',
           answer: x,
           hint: 'Subtract $b from $a: x = $a − $b.',
+          hintSteps: [
+            'Rearrange $a − x = $b to x = $a − $b.',
+            'Compute $a − $b.',
+          ],
         );
       } else {
         final a = rng.nextInt(7) + 2;
@@ -399,6 +497,10 @@ class QuestionGenerator {
           prompt: '${a}x = $b',
           answer: x,
           hint: 'Divide $b by $a.',
+          hintSteps: [
+            'Isolate x by dividing both sides by $a.',
+            'Compute $b ÷ $a.',
+          ],
         );
       }
     } else if (difficulty == 'medium') {
@@ -413,6 +515,10 @@ class QuestionGenerator {
           prompt: '${a}x + $b = $c',
           answer: x,
           hint: 'Subtract $b from $c (= ${c - b}), then divide by $a.',
+          hintSteps: [
+            'Subtract $b from $c to get ${a}x = ${c - b}.',
+            'Divide ${c - b} by $a.',
+          ],
         );
       } else if (form == 1) {
         final c = a * x - b;
@@ -421,6 +527,10 @@ class QuestionGenerator {
           prompt: '${a}x − $b = $c',
           answer: x,
           hint: 'Add $b to $c (= ${c + b}), then divide by $a.',
+          hintSteps: [
+            'Add $b to $c to get ${a}x = ${c + b}.',
+            'Divide ${c + b} by $a.',
+          ],
         );
       } else {
         final prod = a * x;
@@ -429,6 +539,10 @@ class QuestionGenerator {
           prompt: '${a}x = $prod',
           answer: x,
           hint: 'Divide $prod by $a.',
+          hintSteps: [
+            'Isolate x by dividing both sides by $a.',
+            'Compute $prod ÷ $a.',
+          ],
         );
       }
     } else {
@@ -443,6 +557,10 @@ class QuestionGenerator {
           prompt: '${a}x − $b = $c',
           answer: x,
           hint: 'Add $b to $c (= ${c + b}), then divide by $a.',
+          hintSteps: [
+            'Add $b to $c to get ${a}x = ${c + b}.',
+            'Divide ${c + b} by $a.',
+          ],
         );
       } else if (form == 1) {
         final a = rng.nextInt(9) + 3;
@@ -453,6 +571,10 @@ class QuestionGenerator {
           prompt: '${a}x + $b = $c',
           answer: x,
           hint: 'Subtract $b from $c (= ${c - b}), then divide by $a.',
+          hintSteps: [
+            'Subtract $b from $c to get ${a}x = ${c - b}.',
+            'Divide ${c - b} by $a.',
+          ],
         );
       } else {
         final b = rng.nextInt(6) + 2;
@@ -465,6 +587,10 @@ class QuestionGenerator {
           prompt: '(x + $a) / $b = $c',
           answer: ans,
           hint: 'Multiply $c × $b (= $total), then subtract $a.',
+          hintSteps: [
+            'Multiply both sides by $b: x + $a = $total.',
+            'Subtract $a from $total.',
+          ],
         );
       }
     }
@@ -480,6 +606,10 @@ class QuestionGenerator {
           prompt: '√${n * n}',
           answer: n,
           hint: 'Find the number that multiplies by itself to make ${n * n}.',
+          hintSteps: [
+            'Look for a number k where k × k = ${n * n}.',
+            'Check the units digit of ${n * n} (${(n * n) % 10}) to narrow k.',
+          ],
         );
       }
       return QuestionItem(
@@ -487,6 +617,10 @@ class QuestionGenerator {
         prompt: '$n²',
         answer: n * n,
         hint: 'Multiply $n × $n.',
+        hintSteps: [
+          'Square means multiplying $n by itself.',
+          'Compute $n × $n.',
+        ],
       );
     } else if (difficulty == 'medium') {
       final n = rng.nextInt(11) + 8;
@@ -496,6 +630,10 @@ class QuestionGenerator {
           prompt: '√${n * n}',
           answer: n,
           hint: 'Estimate between 10² (100) and 20² (400), check the last digit.',
+          hintSteps: [
+            'Bracket ${n * n} between 10² (100) and 20² (400).',
+            'Match the units digit ${(n * n) % 10} to find the exact root.',
+          ],
         );
       }
       return QuestionItem(
@@ -503,6 +641,10 @@ class QuestionGenerator {
         prompt: '$n²',
         answer: n * n,
         hint: 'Use (a + b)² or split $n × $n.',
+        hintSteps: [
+          'Use ($n − ${n % 10}) × ($n + ${n % 10}) + ${n % 10}².',
+          'Compute ${(n - (n % 10)) * (n + (n % 10))} + ${(n % 10) * (n % 10)}.',
+        ],
       );
     } else {
       final useCube = rng.nextInt(3) == 0;
@@ -513,6 +655,10 @@ class QuestionGenerator {
           prompt: '$n³',
           answer: n * n * n,
           hint: 'Compute $n × $n (= ${n * n}), then multiply by $n again.',
+          hintSteps: [
+            'First find $n² = ${n * n}.',
+            'Multiply ${n * n} × $n.',
+          ],
         );
       }
       final n = rng.nextInt(14) + 12;
@@ -522,6 +668,10 @@ class QuestionGenerator {
           prompt: '√${n * n}',
           answer: n,
           hint: 'Bracket between nearby tens and match the units digit.',
+          hintSteps: [
+            'Bracket ${n * n} between 10² (100) and 30² (900).',
+            'Match the units digit ${(n * n) % 10}.',
+          ],
         );
       }
       return QuestionItem(
@@ -529,14 +679,75 @@ class QuestionGenerator {
         prompt: '$n²',
         answer: n * n,
         hint: 'Compute ($n − ${n % 10}) × ($n + ${n % 10}) + ${n % 10}².',
+        hintSteps: [
+          'Use difference of squares: ($n − ${n % 10}) × ($n + ${n % 10}) + ${n % 10}².',
+          'Add ${(n - (n % 10)) * (n + (n % 10))} + ${(n % 10) * (n % 10)}.',
+        ],
       );
     }
   }
 
-  static QuestionItem _genSpeedTables(String difficulty, Random rng) {
+  static QuestionItem _genSquareTable(
+    String difficulty,
+    Random rng, {
+    required String topicName,
+  }) {
+    final int n;
+    if (difficulty == 'easy') {
+      n = rng.nextInt(11) + 2;
+    } else if (difficulty == 'medium') {
+      n = rng.nextInt(10) + 6;
+    } else {
+      n = rng.nextInt(10) + 11;
+    }
+    final tens = (n ~/ 10) * 10;
+    final ones = n % 10;
+    final hint = tens > 0
+        ? 'Use ($n − $ones) × ($n + $ones) + $ones².'
+        : 'Recall the square of $n.';
+    final hintSteps = tens > 0
+        ? [
+            'Use difference of squares: ($n − $ones) × ($n + $ones) + $ones².',
+            'Add ${(n - ones) * (n + ones)} + ${ones * ones}.',
+          ]
+        : [
+            'Square means multiplying $n by itself.',
+            'Compute $n × $n.',
+          ];
+    return QuestionItem(
+      topic: topicName,
+      prompt: '$n × $n',
+      answer: n * n,
+      hint: hint,
+      hintSteps: hintSteps,
+    );
+  }
+
+  static QuestionItem _genSpeedTables(
+    String difficulty,
+    Random rng, {
+    String? tableFocus,
+  }) {
+    if (tableFocus == 'squares') {
+      return _genSquareTable(difficulty, rng, topicName: 'Speed Tables');
+    }
+
     final int a;
     final int b;
-    if (difficulty == 'easy') {
+    if (tableFocus == '12x') {
+      a = rng.nextInt(11) + 2;
+      b = rng.nextInt(11) + 2;
+    } else if (tableFocus == '13_15') {
+      a = rng.nextInt(3) + 13;
+      b = difficulty == 'easy'
+          ? rng.nextInt(8) + 2
+          : (difficulty == 'medium' ? rng.nextInt(10) + 3 : rng.nextInt(12) + 4);
+    } else if (tableFocus == '16_20') {
+      a = rng.nextInt(5) + 16;
+      b = difficulty == 'easy'
+          ? rng.nextInt(8) + 2
+          : (difficulty == 'medium' ? rng.nextInt(10) + 3 : rng.nextInt(12) + 4);
+    } else if (difficulty == 'easy') {
       a = rng.nextInt(8) + 2;
       b = rng.nextInt(11) + 2;
     } else if (difficulty == 'medium') {
@@ -551,11 +762,21 @@ class QuestionGenerator {
     final hint = tens > 0
         ? 'Break $a × $b into ($tens × $b) + ($ones × $b).'
         : 'Recall the $a times table.';
+    final hintSteps = tens > 0
+        ? [
+            'Decompose $a into $tens + $ones.',
+            'Add ($tens × $b = ${tens * b}) and ($ones × $b = ${ones * b}).',
+          ]
+        : [
+            'Use a nearby anchor: $a × ${b - 1} = ${a * (b - 1)}.',
+            'Add one more $a to ${a * (b - 1)}.',
+          ];
     return QuestionItem(
       topic: 'Speed Tables',
       prompt: '$a × $b',
       answer: a * b,
       hint: hint,
+      hintSteps: hintSteps,
     );
   }
 }
