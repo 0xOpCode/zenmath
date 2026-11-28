@@ -285,7 +285,7 @@ class SettingsScreen extends ConsumerWidget {
     ZenDesignTokens tokens,
   ) {
     ZenBottomSheet.show(
-      context: context,
+      context,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
