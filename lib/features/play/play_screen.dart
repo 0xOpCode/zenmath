@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import '../../core/models/question_item.dart';
 import '../../core/theme/zen_design_tokens.dart';
 import '../../core/theme/zen_spacing.dart';
-import '../../core/widgets/zen_card.dart';
-import '../../core/widgets/zen_progress_ring.dart';
+import '../../core/theme/zen_typography.dart';
 import '../../core/widgets/zen_bottom_sheet.dart';
-import '../../core/widgets/zen_segmented_control.dart';
 import '../../core/widgets/zen_button.dart';
-import '../../providers/streak_provider.dart';
+import '../../core/widgets/zen_card.dart';
+import '../../core/widgets/zen_progress_line.dart';
+import '../../core/widgets/zen_segmented_control.dart';
+import '../../data/models/topic_stats.dart';
 import '../../providers/progress_provider.dart';
+import '../../providers/settings_provider.dart';
+import '../../providers/streak_provider.dart';
 
 class PlayScreen extends ConsumerWidget {
   const PlayScreen({super.key});
@@ -21,372 +26,646 @@ class PlayScreen extends ConsumerWidget {
     return 'Good evening';
   }
 
+  String _getEditionEyebrow() {
+    final now = DateTime.now();
+    return DateFormat('EEEE, MMM d').format(now).toUpperCase();
+  }
+
+  String _pickFocusTopic(List<TopicStats> stats) {
+    final Map<String, TopicStats> byTopic = {
+      for (final s in stats) s.topic: s,
+    };
+    String? unplayed;
+    String? lowestTopic;
+    double lowestAccuracy = 2.0;
+
+    for (final t in QuestionGenerator.topics) {
+      final name = t['name'] ?? '';
+      final stat = byTopic[name];
+      if (stat == null || stat.totalPlayed == 0) {
+        unplayed ??= name;
+      } else {
+        final acc = stat.totalCorrect / stat.totalPlayed;
+        if (acc < lowestAccuracy) {
+          lowestAccuracy = acc;
+          lowestTopic = name;
+        }
+      }
+    }
+
+    if (lowestTopic != null && lowestAccuracy < 0.85) {
+      return lowestTopic;
+    }
+    return unplayed ?? lowestTopic ?? 'Addition';
+  }
+
+  void _showDifficultySheet(BuildContext context, WidgetRef ref, String topic) {
+    final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
+    String selectedDifficulty = ref.read(settingsProvider).defaultDifficulty;
+
+    ZenBottomSheet.show(
+      context: context,
+      child: StatefulBuilder(
+        builder: (context, setState) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'PRACTICE SETUP',
+                style: ZenTypography.monoEyebrow(tokens.textSecondary),
+              ),
+              const SizedBox(height: ZenSpacing.xs),
+              Text(
+                topic,
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+              const SizedBox(height: ZenSpacing.lg),
+              Text(
+                'Select difficulty',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: tokens.textSoft,
+                    ),
+              ),
+              const SizedBox(height: ZenSpacing.md),
+              ZenSegmentedControl<String>(
+                selectedValue: selectedDifficulty,
+                onValueChanged: (val) => setState(() => selectedDifficulty = val),
+                segments: const {
+                  'easy': 'Easy',
+                  'medium': 'Medium',
+                  'hard': 'Hard',
+                },
+              ),
+              const SizedBox(height: ZenSpacing.xl),
+              ZenButton(
+                label: 'Begin Session',
+                variant: ZenButtonVariant.primary,
+                onPressed: () {
+                  Navigator.pop(context);
+                  context.push(
+                    '/practice',
+                    extra: {
+                      'topic': topic,
+                      'difficulty': selectedDifficulty,
+                      'isTimed': false,
+                      'mode': 'standard',
+                    },
+                  );
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
     final streakAsync = ref.watch(streakProvider);
     final xpAsync = ref.watch(xpProvider);
+    final dailyGoalAsync = ref.watch(dailyGoalProgressProvider);
+    final dailyDoneAsync = ref.watch(dailyChallengeCompletedProvider);
+    final masteryAsync = ref.watch(topicMasteryProvider);
+    final settings = ref.watch(settingsProvider);
+    final bottomClearance = 104.0 + MediaQuery.paddingOf(context).bottom;
 
     return Scaffold(
       backgroundColor: tokens.background,
-      appBar: AppBar(
-        title: Text('ZenMath', style: Theme.of(context).textTheme.titleLarge),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.settings, color: tokens.textSecondary),
-            onPressed: () => context.push('/settings'),
-          )
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: ZenSpacing.xl, vertical: ZenSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _getGreeting(),
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: tokens.textSecondary,
-                  ),
-            ),
-            const SizedBox(height: ZenSpacing.xl),
-            
-            // Stats Row
-            Row(
-              children: [
-                // Streak Card
-                Expanded(
-                  child: ZenCard(
-                    padding: const EdgeInsets.all(ZenSpacing.md),
-                    child: Column(
-                      children: [
-                        streakAsync.when(
-                          data: (streak) => ZenProgressRing(
-                            progress: streak > 0 ? 1.0 : 0.0,
-                            size: 80,
-                            strokeWidth: 8,
-                            centerChild: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  '$streak',
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                                const Text('🔥', style: TextStyle(fontSize: 16)),
-                              ],
-                            ),
-                          ),
-                          loading: () => const SizedBox(
-                            width: 80,
-                            height: 80,
-                            child: CircularProgressIndicator(),
-                          ),
-                          error: (_, __) => const SizedBox(width: 80, height: 80),
-                        ),
-                        const SizedBox(height: ZenSpacing.sm),
-                        Text(
-                          'Day Streak',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: ZenSpacing.md),
-                // XP Card
-                Expanded(
-                  child: ZenCard(
-                    padding: const EdgeInsets.all(ZenSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      body: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                ZenSpacing.xl,
+                ZenSpacing.lg,
+                ZenSpacing.xl,
+                bottomClearance,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Editorial Header
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Level',
-                              style: Theme.of(context).textTheme.labelSmall,
+                              _getEditionEyebrow(),
+                              style: ZenTypography.monoEyebrow(tokens.textSecondary),
                             ),
-                            Icon(Icons.military_tech_rounded, color: tokens.primary, size: 20),
+                            const SizedBox(height: ZenSpacing.xs),
+                            Text(
+                              _getGreeting(),
+                              style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                                    color: tokens.textPrimary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: ZenSpacing.xs),
-                        xpAsync.when(
-                          data: (xpData) => Text(
-                            '${xpData['level']}',
-                            style: Theme.of(context).textTheme.displayMedium,
-                          ),
-                          loading: () => const SizedBox(height: 40),
-                          error: (_, __) => const SizedBox(height: 40),
+                      ),
+                      IconButton(
+                        onPressed: () => context.push('/settings'),
+                        icon: Icon(
+                          Icons.tune_rounded,
+                          color: tokens.textSecondary,
                         ),
-                        const SizedBox(height: ZenSpacing.sm),
-                        xpAsync.when(
-                          data: (xpData) {
-                            final current = xpData['currentLevelXp'] as int;
-                            final next = xpData['nextLevelXp'] as int;
-                            return Column(
+                        tooltip: 'Settings',
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: ZenSpacing.xl),
+
+                  // Asymmetric KPI Row (2/3 Streak & Daily Goal + 1/3 Level & XP)
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: ZenCard(
+                            padding: const EdgeInsets.all(ZenSpacing.lg),
+                            child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                ClipRRect(
-                                  borderRadius: ZenRadii.fullRadius,
-                                  child: LinearProgressIndicator(
-                                    value: current / next,
-                                    backgroundColor: tokens.surfaceVariant,
-                                    color: tokens.primary,
-                                    minHeight: 6,
-                                  ),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'DAY STREAK',
+                                      style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                                    ),
+                                    streakAsync.when(
+                                      data: (streak) => Text(
+                                        '$streak ${streak == 1 ? 'DAY' : 'DAYS'}',
+                                        style: ZenTypography.tabular(
+                                          ZenTypography.monoEyebrow(tokens.primary),
+                                        ),
+                                      ),
+                                      loading: () => const SizedBox.shrink(),
+                                      error: (_, __) => const SizedBox.shrink(),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: ZenSpacing.xxs),
-                                Text(
-                                  '$current / $next XP',
-                                  style: Theme.of(context).textTheme.labelSmall,
+                                const SizedBox(height: ZenSpacing.md),
+                                dailyGoalAsync.when(
+                                  data: (goalData) {
+                                    final answered = goalData['answered'] ?? 0;
+                                    final goal = goalData['goal'] ?? settings.dailyGoal;
+                                    final progress = goal > 0
+                                        ? (answered / goal).clamp(0.0, 1.0)
+                                        : 0.0;
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(
+                                              'Daily Goal',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyMedium
+                                                  ?.copyWith(color: tokens.textSoft),
+                                            ),
+                                            Text(
+                                              '$answered / $goal',
+                                              style: ZenTypography.tabular(
+                                                Theme.of(context)
+                                                    .textTheme
+                                                    .bodyMedium!
+                                                    .copyWith(color: tokens.textPrimary),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: ZenSpacing.xs),
+                                        ZenProgressLine(
+                                          progress: progress,
+                                          height: 2.0,
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                  loading: () => const ZenProgressLine(
+                                    progress: 0.0,
+                                    height: 2.0,
+                                  ),
+                                  error: (_, __) => const SizedBox.shrink(),
                                 ),
                               ],
-                            );
-                          },
-                          loading: () => const SizedBox(),
-                          error: (_, __) => const SizedBox(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: ZenSpacing.md),
+                        Expanded(
+                          flex: 1,
+                          child: ZenCard(
+                            padding: const EdgeInsets.all(ZenSpacing.lg),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'LEVEL',
+                                  style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                                ),
+                                const SizedBox(height: ZenSpacing.xs),
+                                xpAsync.when(
+                                  data: (xpData) => Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${xpData['level']}',
+                                        style: ZenTypography.tabular(
+                                          Theme.of(context)
+                                              .textTheme
+                                              .displayMedium!
+                                              .copyWith(
+                                                color: tokens.textPrimary,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: ZenSpacing.xxs),
+                                      Text(
+                                        '${xpData['totalXp'] ?? xpData['currentLevelXp']} XP',
+                                        style: ZenTypography.tabular(
+                                          ZenTypography.monoEyebrow(tokens.textSecondary),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  loading: () => const SizedBox(height: 36),
+                                  error: (_, __) => const SizedBox(height: 36),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ),
-              ],
-            ),
-            
-            const SizedBox(height: ZenSpacing.xxl),
-            
-            // Featured Action
-            ZenCard(
-              backgroundColor: tokens.surfaceBright,
-              onTap: () {
-                context.push('/practice', extra: {'isTimed': true});
-              },
-              child: Row(
-                children: [
+
+                  const SizedBox(height: ZenSpacing.xl),
+
+                  // Deliberate Dark Editorial Band: Daily Challenge & 60s Mixed Sprint
                   Container(
-                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: tokens.primary.withOpacity(0.1),
-                      shape: BoxShape.circle,
+                      color: tokens.bandBackground,
+                      borderRadius: ZenRadii.lgRadius,
+                      border: Border.all(color: tokens.borderStrong, width: 1),
                     ),
-                    child: Icon(Icons.timer_rounded, color: tokens.primary),
-                  ),
-                  const SizedBox(width: ZenSpacing.md),
-                  Expanded(
+                    padding: const EdgeInsets.all(ZenSpacing.lg),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Timed Challenge',
-                          style: Theme.of(context).textTheme.titleMedium,
+                          'FEATURED SESSIONS',
+                          style: ZenTypography.monoEyebrow(
+                            tokens.bandText.withOpacity(0.7),
+                          ),
                         ),
-                        Text(
-                          '60 seconds. Mixed topics. Go.',
-                          style: Theme.of(context).textTheme.bodyMedium,
+                        const SizedBox(height: ZenSpacing.md),
+                        // Daily Challenge
+                        dailyDoneAsync.when(
+                          data: (isDone) => InkWell(
+                            borderRadius: ZenRadii.mdRadius,
+                            onTap: () {
+                              context.push(
+                                '/practice',
+                                extra: {
+                                  'topic': 'Mixed',
+                                  'difficulty': settings.defaultDifficulty,
+                                  'isTimed': false,
+                                  'mode': 'daily',
+                                },
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: ZenSpacing.sm,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Text(
+                                              'Daily Challenge',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleLarge
+                                                  ?.copyWith(
+                                                    color: tokens.bandText,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                            ),
+                                            const SizedBox(width: ZenSpacing.sm),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(
+                                                horizontal: ZenSpacing.xs,
+                                                vertical: 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: isDone
+                                                    ? tokens.success.withOpacity(0.2)
+                                                    : tokens.primary.withOpacity(0.2),
+                                                borderRadius: ZenRadii.xsRadius,
+                                              ),
+                                              child: Text(
+                                                isDone ? 'COMPLETED TODAY' : '+50 XP',
+                                                style: ZenTypography.monoEyebrow(
+                                                  isDone ? tokens.cactus : tokens.primary,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: ZenSpacing.xxs),
+                                        Text(
+                                          '10 deterministic mixed problems for today',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium
+                                              ?.copyWith(
+                                                color: tokens.bandText.withOpacity(0.75),
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    color: tokens.bandText,
+                                    size: 20,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          loading: () => const SizedBox(height: 48),
+                          error: (_, __) => const SizedBox.shrink(),
+                        ),
+                        Divider(
+                          height: ZenSpacing.lg,
+                          thickness: 1,
+                          color: tokens.bandText.withOpacity(0.15),
+                        ),
+                        // 60s Mixed Sprint
+                        InkWell(
+                          borderRadius: ZenRadii.mdRadius,
+                          onTap: () {
+                            context.push(
+                              '/practice',
+                              extra: {
+                                'topic': 'Mixed',
+                                'difficulty': settings.defaultDifficulty,
+                                'isTimed': true,
+                                'mode': 'timed',
+                              },
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: ZenSpacing.sm,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '60s Mixed Sprint',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleLarge
+                                            ?.copyWith(
+                                              color: tokens.bandText,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                      ),
+                                      const SizedBox(height: ZenSpacing.xxs),
+                                      Text(
+                                        'Rapid arithmetic across all topics',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(
+                                              color: tokens.bandText.withOpacity(0.75),
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.timer_outlined,
+                                  color: tokens.primary,
+                                  size: 20,
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  Icon(Icons.chevron_right_rounded, color: tokens.textSecondary),
+
+                  const SizedBox(height: ZenSpacing.xl),
+
+                  // Focus Area Recommendation Banner
+                  masteryAsync.when(
+                    data: (stats) {
+                      final focusTopic = _pickFocusTopic(stats);
+                      final stat = stats.cast<TopicStats?>().firstWhere(
+                            (s) => s?.topic == focusTopic,
+                            orElse: () => null,
+                          );
+                      final subtitle = stat == null || stat.totalPlayed == 0
+                          ? 'Unplayed topic. Build your baseline.'
+                          : 'Current accuracy: ${((stat.totalCorrect / stat.totalPlayed) * 100).round()}% across ${stat.totalPlayed} questions.';
+
+                      return Column(
+                        children: [
+                          ZenCard(
+                            backgroundColor: tokens.surfaceWarm,
+                            padding: const EdgeInsets.all(ZenSpacing.lg),
+                            onTap: () => _showDifficultySheet(context, ref, focusTopic),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'FOCUS AREA',
+                                        style: ZenTypography.monoEyebrow(tokens.primary),
+                                      ),
+                                      const SizedBox(height: ZenSpacing.xxs),
+                                      Text(
+                                        focusTopic,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleLarge
+                                            ?.copyWith(
+                                              color: tokens.textPrimary,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                      ),
+                                      const SizedBox(height: ZenSpacing.xxs),
+                                      Text(
+                                        subtitle,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium
+                                            ?.copyWith(color: tokens.textSecondary),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: ZenSpacing.md),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  color: tokens.textPrimary,
+                                  size: 20,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: ZenSpacing.xxl),
+                        ],
+                      );
+                    },
+                    loading: () => const SizedBox.shrink(),
+                    error: (_, __) => const SizedBox.shrink(),
+                  ),
+
+                  // Topics Catalog
+                  Text(
+                    'CURRICULUM',
+                    style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                  ),
+                  const SizedBox(height: ZenSpacing.xs),
+                  Text(
+                    'Practice Topics',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          color: tokens.textPrimary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                  const SizedBox(height: ZenSpacing.md),
+
+                  masteryAsync.when(
+                    data: (stats) => _buildTopicList(context, ref, tokens, stats),
+                    loading: () => _buildTopicList(context, ref, tokens, const []),
+                    error: (_, __) => _buildTopicList(context, ref, tokens, const []),
+                  ),
                 ],
               ),
             ),
-            
-            const SizedBox(height: ZenSpacing.xxl),
-            
-            Text(
-              'Topics',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: ZenSpacing.md),
-            
-            // Topic Grid
-            _TopicGrid(),
-            
-            const SizedBox(height: 100),
-          ],
+          ),
         ),
       ),
     );
   }
-}
 
-class _TopicGrid extends StatelessWidget {
-  final List<Map<String, dynamic>> topics = [
-    {'icon': '+', 'name': 'Addition'},
-    {'icon': '−', 'name': 'Subtraction'},
-    {'icon': '×', 'name': 'Multiplication'},
-    {'icon': '÷', 'name': 'Division'},
-    {'icon': '%', 'name': 'Percentages'},
-    {'icon': '⅟', 'name': 'Fractions'},
-    {'icon': '.', 'name': 'Decimals'},
-    {'icon': 'x', 'name': 'Algebra'},
-  ];
+  Widget _buildTopicList(
+    BuildContext context,
+    WidgetRef ref,
+    ZenDesignTokens tokens,
+    List<TopicStats> stats,
+  ) {
+    final Map<String, TopicStats> byTopic = {
+      for (final s in stats) s.topic: s,
+    };
 
-  @override
-  Widget build(BuildContext context) {
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      itemCount: topics.length,
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        crossAxisSpacing: ZenSpacing.md,
         mainAxisSpacing: ZenSpacing.md,
-        childAspectRatio: 1.4,
+        crossAxisSpacing: ZenSpacing.md,
+        childAspectRatio: 1.25,
       ),
+      itemCount: QuestionGenerator.topics.length,
       itemBuilder: (context, index) {
-        return _TopicCard(
-          icon: topics[index]['icon']!,
-          name: topics[index]['name']!,
-          index: index,
-        );
-      },
-    );
-  }
-}
+        final item = QuestionGenerator.topics[index];
+        final name = item['name'] ?? '';
+        final glyph = item['glyph'] ?? '';
+        final code = item['code'] ?? '${index + 1}'.padLeft(2, '0');
+        final stat = byTopic[name];
+        final accuracyText = stat != null && stat.totalPlayed > 0
+            ? '${((stat.totalCorrect / stat.totalPlayed) * 100).round()}%'
+            : 'NEW';
 
-class _TopicCard extends StatefulWidget {
-  final String icon;
-  final String name;
-  final int index;
-
-  const _TopicCard({
-    required this.icon,
-    required this.name,
-    required this.index,
-  });
-
-  @override
-  State<_TopicCard> createState() => _TopicCardState();
-}
-
-class _TopicCardState extends State<_TopicCard> with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fadeAnimation;
-  late Animation<Offset> _slideAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 400),
-    );
-    
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
-    
-    _slideAnimation = Tween<Offset>(begin: const Offset(0, 0.2), end: Offset.zero).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-    );
-
-    // Staggered start
-    Future.delayed(Duration(milliseconds: widget.index * 50), () {
-      if (mounted) _controller.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _showDifficultySheet(BuildContext context) {
-    String selectedDifficulty = 'easy';
-    
-    ZenBottomSheet.show(
-      context,
-      child: StatefulBuilder(
-        builder: (context, setState) {
-          final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${widget.name} Practice',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: ZenSpacing.lg),
-              Text(
-                'Select Difficulty',
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-              const SizedBox(height: ZenSpacing.sm),
-              ZenSegmentedControl<String>(
-                groupValue: selectedDifficulty,
-                values: const ['easy', 'medium', 'hard'],
-                labels: const ['Easy', 'Medium', 'Hard'],
-                onValueChanged: (val) {
-                  setState(() => selectedDifficulty = val);
-                },
-              ),
-              const SizedBox(height: ZenSpacing.xxl),
-              ZenButton(
-                label: 'Start Practice',
-                onPressed: () {
-                  context.pop(); // close sheet
-                  context.push('/practice', extra: {
-                    'topic': widget.name,
-                    'difficulty': selectedDifficulty,
-                    'isTimed': false,
-                  });
-                },
-              ),
-            ],
-          );
-        }
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
-    
-    return FadeTransition(
-      opacity: _fadeAnimation,
-      child: SlideTransition(
-        position: _slideAnimation,
-        child: ZenCard(
+        return ZenCard(
           padding: const EdgeInsets.all(ZenSpacing.md),
-          onTap: () => _showDifficultySheet(context),
+          onTap: () => _showDifficultySheet(context, ref, name),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: tokens.primary.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  widget.icon,
-                  style: TextStyle(
-                    color: tokens.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 22,
-                  ),
-                ),
-              ),
-              Text(
-                widget.name,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    code,
+                    style: ZenTypography.tabular(
+                      ZenTypography.monoEyebrow(tokens.textSecondary),
                     ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    glyph,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: tokens.primary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: tokens.textPrimary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    accuracyText,
+                    style: ZenTypography.tabular(
+                      ZenTypography.monoEyebrow(tokens.textSecondary),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

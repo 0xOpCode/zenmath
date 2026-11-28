@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../theme/zen_design_tokens.dart';
 import '../theme/zen_spacing.dart';
+import '../utils/animations.dart';
+import '../utils/haptics.dart';
 
 class ZenCard extends StatefulWidget {
   final Widget child;
@@ -24,16 +25,20 @@ class ZenCard extends StatefulWidget {
 class _ZenCardState extends State<ZenCard> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
+  bool _isPressed = false;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 150),
+      duration: ZenAnimations.tapFeedback,
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.97).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.985).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: ZenAnimations.easeOutEditorial,
+      ),
     );
   }
 
@@ -45,20 +50,25 @@ class _ZenCardState extends State<ZenCard> with SingleTickerProviderStateMixin {
 
   void _onTapDown(TapDownDetails details) {
     if (widget.onTap != null) {
-      _controller.forward();
+      setState(() => _isPressed = true);
+      if (!ZenAnimations.shouldReduceMotion(context)) {
+        _controller.forward();
+      }
     }
   }
 
   void _onTapUp(TapUpDetails details) {
     if (widget.onTap != null) {
+      setState(() => _isPressed = false);
       _controller.reverse();
-      HapticFeedback.lightImpact();
+      ZenHaptics.light();
       widget.onTap!();
     }
   }
 
   void _onTapCancel() {
     if (widget.onTap != null) {
+      setState(() => _isPressed = false);
       _controller.reverse();
     }
   }
@@ -66,24 +76,18 @@ class _ZenCardState extends State<ZenCard> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final card = Container(
+    final card = AnimatedContainer(
+      duration: ZenAnimations.tapFeedback,
+      curve: ZenAnimations.easeOutEditorial,
       padding: widget.padding,
       decoration: BoxDecoration(
         color: widget.backgroundColor ?? tokens.surface,
-        borderRadius: ZenRadii.lgRadius,
+        borderRadius: ZenRadii.mdRadius,
         border: Border.all(
-          color: tokens.divider, 
-          width: 0.5,
+          color: _isPressed ? tokens.borderStrong : tokens.border,
+          width: 1.0,
         ),
-        boxShadow: isDark ? [] : [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: widget.child,
     );

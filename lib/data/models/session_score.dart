@@ -11,6 +11,8 @@ class SessionScore {
   late int score;
   late int totalQuestions;
   late DateTime timestamp;
+  int durationSeconds = 0;
+  String mode = 'standard';
 
   double get accuracy => totalQuestions == 0 ? 0 : score / totalQuestions;
 }

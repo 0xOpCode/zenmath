@@ -14,7 +14,7 @@ class ZenProgressRing extends StatelessWidget {
     super.key,
     required this.progress,
     this.size = 120.0,
-    this.strokeWidth = 10.0,
+    this.strokeWidth = 5.0,
     this.centerChild,
     this.activeColor,
   });
@@ -23,22 +23,22 @@ class ZenProgressRing extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
     final progressColor = activeColor ?? tokens.primary;
+    final reduceMotion = ZenAnimations.shouldReduceMotion(context);
 
     return SizedBox(
       width: size,
       height: size,
       child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(begin: 0.0, end: progress),
-        duration: const Duration(milliseconds: 1200),
-        curve: ZenAnimations.easeOutUI,
+        tween: Tween<double>(begin: 0.0, end: progress.clamp(0.0, 1.0)),
+        duration: reduceMotion ? Duration.zero : ZenAnimations.ringSettle,
+        curve: ZenAnimations.easeOutEditorial,
         builder: (context, value, child) {
           return CustomPaint(
             painter: _RingPainter(
               progress: value,
               strokeWidth: strokeWidth,
-              trackColor: tokens.surfaceVariant,
+              trackColor: tokens.border,
               progressColor: progressColor,
-              progressColorEnd: tokens.primaryMuted,
             ),
             child: Center(child: centerChild),
           );
@@ -53,14 +53,12 @@ class _RingPainter extends CustomPainter {
   final double strokeWidth;
   final Color trackColor;
   final Color progressColor;
-  final Color progressColorEnd;
 
   _RingPainter({
     required this.progress,
     required this.strokeWidth,
     required this.trackColor,
     required this.progressColor,
-    required this.progressColorEnd,
   });
 
   @override
@@ -68,7 +66,6 @@ class _RingPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (size.width - strokeWidth) / 2;
 
-    // Draw track
     final trackPaint = Paint()
       ..color = trackColor
       ..style = PaintingStyle.stroke
@@ -79,14 +76,8 @@ class _RingPainter extends CustomPainter {
 
     if (progress <= 0) return;
 
-    // Draw progress with gradient
     final progressPaint = Paint()
-      ..shader = SweepGradient(
-        colors: [progressColor, progressColorEnd],
-        startAngle: -pi / 2,
-        endAngle: -pi / 2 + (2 * pi * progress),
-        tileMode: TileMode.clamp,
-      ).createShader(Rect.fromCircle(center: center, radius: radius))
+      ..color = progressColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;

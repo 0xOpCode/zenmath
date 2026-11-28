@@ -1,11 +1,10 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../theme/zen_design_tokens.dart';
 import '../theme/zen_spacing.dart';
 
 class ZenBottomSheet extends StatelessWidget {
   final Widget child;
-  
+
   const ZenBottomSheet({
     super.key,
     required this.child,
@@ -17,11 +16,8 @@ class ZenBottomSheet extends StatelessWidget {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       elevation: 0,
-      barrierColor: Colors.black.withOpacity(0.5),
-      builder: (context) => BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: ZenBottomSheet(child: child),
-      ),
+      barrierColor: const Color(0x59141413),
+      builder: (context) => ZenBottomSheet(child: child),
     );
   }
 
@@ -31,16 +27,9 @@ class ZenBottomSheet extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: tokens.surface.withOpacity(0.85),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(ZenRadii.xxl)),
-        border: Border.all(color: tokens.divider, width: 0.5),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 24,
-            offset: const Offset(0, -8),
-          ),
-        ],
+        color: tokens.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(ZenRadii.lg)),
+        border: Border.all(color: tokens.border, width: 1.0),
       ),
       padding: const EdgeInsets.only(
         top: ZenSpacing.md,
@@ -52,14 +41,13 @@ class ZenBottomSheet extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Drag handle
             Container(
-              width: 40,
-              height: 4,
+              width: 36,
+              height: 3,
               margin: const EdgeInsets.only(bottom: ZenSpacing.xl),
               decoration: BoxDecoration(
-                color: tokens.textTertiary.withOpacity(0.5),
-                borderRadius: BorderRadius.circular(2),
+                color: tokens.borderStrong,
+                borderRadius: ZenRadii.fullRadius,
               ),
             ),
             child,

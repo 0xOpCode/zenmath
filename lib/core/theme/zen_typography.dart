@@ -1,64 +1,99 @@
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class ZenTypography {
+  static TextStyle displayHero(Color color) {
+    return GoogleFonts.newsreader(
+      fontSize: 60,
+      fontWeight: FontWeight.w500,
+      color: color,
+      letterSpacing: -1.2,
+      height: 1.08,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+  }
+
+  static TextStyle monoEyebrow(Color color) {
+    return GoogleFonts.jetBrainsMono(
+      fontSize: 11.5,
+      fontWeight: FontWeight.w500,
+      color: color,
+      letterSpacing: 0.92,
+      height: 1.30,
+    );
+  }
+
+  static TextStyle tabular(TextStyle base) {
+    return base.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+  }
+
   static TextTheme getTextTheme(Color primary, Color secondary, Color tertiary) {
     return TextTheme(
-      displayLarge: GoogleFonts.outfit(
-        fontSize: 72,
-        fontWeight: FontWeight.bold,
+      displayLarge: GoogleFonts.newsreader(
+        fontSize: 44,
+        fontWeight: FontWeight.w500,
         color: primary,
-        letterSpacing: -0.03 * 72,
-        height: 1.0,
+        letterSpacing: -0.88,
+        height: 1.12,
       ),
-      displayMedium: GoogleFonts.outfit(
-        fontSize: 36,
-        fontWeight: FontWeight.w600,
+      displayMedium: GoogleFonts.newsreader(
+        fontSize: 32,
+        fontWeight: FontWeight.w500,
         color: primary,
-        letterSpacing: -0.015 * 36,
-        height: 1.1,
+        letterSpacing: -0.48,
+        height: 1.18,
       ),
-      titleLarge: GoogleFonts.outfit(
+      headlineMedium: GoogleFonts.newsreader(
         fontSize: 24,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w500,
         color: primary,
-        letterSpacing: -0.01 * 24,
-        height: 1.2,
+        letterSpacing: -0.24,
+        height: 1.25,
+      ),
+      titleLarge: GoogleFonts.newsreader(
+        fontSize: 20,
+        fontWeight: FontWeight.w500,
+        color: primary,
+        letterSpacing: -0.1,
+        height: 1.28,
       ),
       titleMedium: GoogleFonts.plusJakartaSans(
-        fontSize: 18,
-        fontWeight: FontWeight.w600,
+        fontSize: 16,
+        fontWeight: FontWeight.w500,
         color: primary,
-        letterSpacing: 0,
-        height: 1.3,
+        letterSpacing: 0.0,
+        height: 1.35,
       ),
       bodyLarge: GoogleFonts.plusJakartaSans(
         fontSize: 16,
-        fontWeight: FontWeight.normal,
+        fontWeight: FontWeight.w400,
         color: primary,
-        letterSpacing: 0,
-        height: 1.5,
+        letterSpacing: 0.0,
+        height: 1.60,
       ),
       bodyMedium: GoogleFonts.plusJakartaSans(
         fontSize: 14,
-        fontWeight: FontWeight.normal,
+        fontWeight: FontWeight.w400,
         color: secondary,
-        letterSpacing: 0.005 * 14,
-        height: 1.5,
+        letterSpacing: 0.0,
+        height: 1.55,
       ),
       labelLarge: GoogleFonts.plusJakartaSans(
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
+        fontSize: 15,
+        fontWeight: FontWeight.w500,
         color: primary,
-        letterSpacing: 0.02 * 14,
-        height: 1.2,
+        letterSpacing: 0.15,
+        height: 1.20,
       ),
-      labelSmall: GoogleFonts.plusJakartaSans(
-        fontSize: 11,
+      labelSmall: GoogleFonts.jetBrainsMono(
+        fontSize: 11.5,
         fontWeight: FontWeight.w500,
         color: secondary,
-        letterSpacing: 0.04 * 11,
-        height: 1.3,
+        letterSpacing: 0.92,
+        height: 1.30,
       ),
     );
   }

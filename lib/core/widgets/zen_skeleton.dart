@@ -19,7 +19,8 @@ class ZenSkeleton extends StatefulWidget {
   State<ZenSkeleton> createState() => _ZenSkeletonState();
 }
 
-class _ZenSkeletonState extends State<ZenSkeleton> with SingleTickerProviderStateMixin {
+class _ZenSkeletonState extends State<ZenSkeleton>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _animation;
 
@@ -28,11 +29,11 @@ class _ZenSkeletonState extends State<ZenSkeleton> with SingleTickerProviderStat
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
-    
-    _animation = Tween<double>(begin: 0.3, end: 0.7).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine)
+
+    _animation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine),
     );
   }
 
@@ -45,18 +46,24 @@ class _ZenSkeletonState extends State<ZenSkeleton> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
-    
+
     return Padding(
       padding: widget.margin ?? EdgeInsets.zero,
       child: AnimatedBuilder(
         animation: _animation,
         builder: (context, child) {
+          final color = Color.lerp(
+            tokens.surface,
+            tokens.surfaceBright,
+            _animation.value,
+          );
           return Container(
             width: widget.width,
             height: widget.height,
             decoration: BoxDecoration(
-              color: tokens.surfaceVariant.withOpacity(_animation.value),
+              color: color,
               borderRadius: BorderRadius.circular(widget.borderRadius),
+              border: Border.all(color: tokens.border, width: 1.0),
             ),
           );
         },

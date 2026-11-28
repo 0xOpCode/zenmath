@@ -1,39 +1,53 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/zen_design_tokens.dart';
 import '../../core/theme/zen_spacing.dart';
+import '../../core/theme/zen_typography.dart';
+import '../../core/utils/animations.dart';
+import '../../providers/settings_provider.dart';
 
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+class _SplashScreenState extends ConsumerState<SplashScreen>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _fadeAnimation;
-  late Animation<double> _scaleAnimation;
+  late Animation<Offset> _slideAnimation;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1200),
+      duration: const Duration(milliseconds: 350),
     );
-    
-    _fadeAnimation = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(parent: _controller, curve: const Interval(0.2, 1.0, curve: Curves.easeOut)),
+
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: ZenAnimations.easeOutEditorial,
+      ),
     );
-    
-    _scaleAnimation = Tween<double>(begin: 0.95, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.04),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: ZenAnimations.easeOutEditorial,
+      ),
     );
 
     _controller.forward();
 
-    Future.delayed(const Duration(milliseconds: 2000), () {
+    Future.delayed(const Duration(milliseconds: 900), () {
       if (mounted) {
         context.go('/play');
       }
@@ -49,68 +63,64 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
-    
+    final settings = ref.watch(settingsProvider);
+    final reduceMotion = ZenAnimations.shouldReduceMotion(
+      context,
+      animationsEnabled: settings.animationsEnabled,
+    );
+
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Hero(
+          tag: 'zenmath_logo',
+          child: Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: tokens.surface,
+              borderRadius: ZenRadii.mdRadius,
+              border: Border.all(color: tokens.borderStrong, width: 1),
+            ),
+            child: Center(
+              child: Text(
+                'Z',
+                style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: ZenSpacing.lg),
+        Text(
+          'ZenMath',
+          style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                color: tokens.textPrimary,
+                fontWeight: FontWeight.w500,
+              ),
+        ),
+        const SizedBox(height: ZenSpacing.xs),
+        Text(
+          'MENTAL ARITHMETIC STUDIO',
+          style: ZenTypography.monoEyebrow(tokens.textSecondary),
+        ),
+      ],
+    );
+
     return Scaffold(
       backgroundColor: tokens.background,
       body: Center(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            return FadeTransition(
-              opacity: _fadeAnimation,
-              child: ScaleTransition(
-                scale: _scaleAnimation,
-                child: child,
-              ),
-            );
-          },
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Hero(
-                tag: 'zenmath_logo',
-                child: Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: tokens.primary,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: tokens.primary.withOpacity(0.3),
-                        blurRadius: 24,
-                        spreadRadius: 4,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Center(
-                    child: Text(
-                      'Z',
-                      style: TextStyle(
-                        fontFamily: 'Outfit',
-                        fontWeight: FontWeight.w800,
-                        fontSize: 48,
-                        color: tokens.background,
-                      ),
-                    ),
-                  ),
+        child: reduceMotion
+            ? content
+            : FadeTransition(
+                opacity: _fadeAnimation,
+                child: SlideTransition(
+                  position: _slideAnimation,
+                  child: content,
                 ),
               ),
-              const SizedBox(height: ZenSpacing.xl),
-              Text(
-                'ZenMath',
-                style: TextStyle(
-                  fontFamily: 'Outfit',
-                  fontWeight: FontWeight.w700,
-                  fontSize: 32,
-                  letterSpacing: -0.5,
-                  color: tokens.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

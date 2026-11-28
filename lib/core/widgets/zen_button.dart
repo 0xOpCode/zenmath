@@ -29,6 +29,7 @@ class ZenButton extends StatefulWidget {
 class _ZenButtonState extends State<ZenButton> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
+  bool _isPressed = false;
 
   @override
   void initState() {
@@ -37,8 +38,11 @@ class _ZenButtonState extends State<ZenButton> with SingleTickerProviderStateMix
       vsync: this,
       duration: ZenAnimations.tapFeedback,
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.97).animate(
-      CurvedAnimation(parent: _controller, curve: ZenAnimations.easeOutUI),
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.985).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: ZenAnimations.easeOutEditorial,
+      ),
     );
   }
 
@@ -50,12 +54,16 @@ class _ZenButtonState extends State<ZenButton> with SingleTickerProviderStateMix
 
   void _onTapDown(TapDownDetails details) {
     if (widget.onPressed != null && !widget.isLoading) {
-      _controller.forward();
+      setState(() => _isPressed = true);
+      if (!ZenAnimations.shouldReduceMotion(context)) {
+        _controller.forward();
+      }
     }
   }
 
   void _onTapUp(TapUpDetails details) {
     if (widget.onPressed != null && !widget.isLoading) {
+      setState(() => _isPressed = false);
       _controller.reverse();
       ZenHaptics.light();
       widget.onPressed!();
@@ -64,6 +72,7 @@ class _ZenButtonState extends State<ZenButton> with SingleTickerProviderStateMix
 
   void _onTapCancel() {
     if (widget.onPressed != null) {
+      setState(() => _isPressed = false);
       _controller.reverse();
     }
   }
@@ -79,25 +88,39 @@ class _ZenButtonState extends State<ZenButton> with SingleTickerProviderStateMix
 
     switch (widget.variant) {
       case ZenButtonVariant.primary:
-        bgColor = isDisabled ? tokens.surfaceVariant : tokens.primary;
-        textColor = isDisabled ? tokens.textTertiary : tokens.background;
+        bgColor = isDisabled ? tokens.surfaceVariant : tokens.bandBackground;
+        textColor = isDisabled ? tokens.textTertiary : tokens.bandText;
         break;
       case ZenButtonVariant.secondary:
-        bgColor = Colors.transparent;
-        textColor = isDisabled ? tokens.textTertiary : tokens.primary;
+        bgColor = _isPressed ? tokens.surface : Colors.transparent;
+        textColor = isDisabled ? tokens.textTertiary : tokens.textPrimary;
         border = Border.all(
-          color: isDisabled ? tokens.surfaceVariant : tokens.primaryMuted,
-          width: 1.5,
+          color: isDisabled
+              ? tokens.border
+              : (_isPressed ? tokens.primary : tokens.borderStrong),
+          width: 1.0,
         );
         break;
       case ZenButtonVariant.ghost:
         bgColor = Colors.transparent;
-        textColor = isDisabled ? tokens.textTertiary : tokens.textSecondary;
+        textColor = isDisabled ? tokens.textTertiary : tokens.primary;
         break;
     }
 
-    final buttonContent = Container(
-      height: 56,
+    final labelStyle = Theme.of(context).textTheme.labelLarge?.copyWith(
+          color: textColor,
+          decoration: widget.variant == ZenButtonVariant.ghost
+              ? TextDecoration.underline
+              : null,
+          decorationColor: widget.variant == ZenButtonVariant.ghost
+              ? textColor.withOpacity(_isPressed ? 1.0 : 0.3)
+              : null,
+        );
+
+    final buttonContent = AnimatedContainer(
+      duration: ZenAnimations.tapFeedback,
+      curve: ZenAnimations.easeOutEditorial,
+      height: 52,
       padding: const EdgeInsets.symmetric(horizontal: ZenSpacing.xl),
       decoration: BoxDecoration(
         color: bgColor,
@@ -106,27 +129,15 @@ class _ZenButtonState extends State<ZenButton> with SingleTickerProviderStateMix
       ),
       child: Center(
         child: widget.isLoading
-            ? SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.5,
-                  valueColor: AlwaysStoppedAnimation<Color>(textColor),
-                ),
-              )
+            ? _EditorialLoadingBar(color: textColor)
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (widget.icon != null) ...[
-                    Icon(widget.icon, color: textColor, size: 20),
+                    Icon(widget.icon, color: textColor, size: 18),
                     const SizedBox(width: ZenSpacing.xs),
                   ],
-                  Text(
-                    widget.label,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: textColor,
-                        ),
-                  ),
+                  Text(widget.label, style: labelStyle),
                 ],
               ),
       ),
@@ -144,6 +155,46 @@ class _ZenButtonState extends State<ZenButton> with SingleTickerProviderStateMix
           child: child,
         ),
         child: buttonContent,
+      ),
+    );
+  }
+}
+
+class _EditorialLoadingBar extends StatefulWidget {
+  final Color color;
+  const _EditorialLoadingBar({required this.color});
+
+  @override
+  State<_EditorialLoadingBar> createState() => _EditorialLoadingBarState();
+}
+
+class _EditorialLoadingBarState extends State<_EditorialLoadingBar>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 800),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.3, end: 1.0).animate(_controller),
+      child: Container(
+        width: 48,
+        height: 2,
+        color: widget.color,
       ),
     );
   }

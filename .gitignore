@@ -49,3 +49,5 @@ downloads/
 android/local.properties
 *.jks
 .agents/
+.workspace/
+HANDOFF.md

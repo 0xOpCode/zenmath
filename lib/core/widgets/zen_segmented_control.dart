@@ -21,21 +21,22 @@ class ZenSegmentedControl<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
+    final reduceMotion = ZenAnimations.shouldReduceMotion(context);
 
     return Container(
-      height: 48,
+      height: 44,
       padding: const EdgeInsets.all(4.0),
       decoration: BoxDecoration(
         color: tokens.surfaceVariant,
         borderRadius: ZenRadii.fullRadius,
+        border: Border.all(color: tokens.border, width: 1.0),
       ),
       child: Stack(
         children: [
-          // Animated Selection Background
           AnimatedAlign(
             alignment: _getAlignment(),
-            duration: ZenAnimations.tapFeedback,
-            curve: ZenAnimations.easeOutUI,
+            duration: reduceMotion ? Duration.zero : ZenAnimations.tapFeedback,
+            curve: ZenAnimations.easeOutEditorial,
             child: FractionallySizedBox(
               widthFactor: 1.0 / values.length,
               heightFactor: 1.0,
@@ -43,18 +44,11 @@ class ZenSegmentedControl<T> extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: tokens.surface,
                   borderRadius: ZenRadii.fullRadius,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  border: Border.all(color: tokens.borderStrong, width: 1.0),
                 ),
               ),
             ),
           ),
-          // Labels
           Row(
             children: List.generate(values.length, (index) {
               final isSelected = groupValue == values[index];
@@ -69,11 +63,16 @@ class ZenSegmentedControl<T> extends StatelessWidget {
                   },
                   child: Center(
                     child: AnimatedDefaultTextStyle(
-                      duration: ZenAnimations.tapFeedback,
-                      curve: ZenAnimations.easeOutUI,
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : ZenAnimations.tapFeedback,
+                      curve: ZenAnimations.easeOutEditorial,
                       style: Theme.of(context).textTheme.labelLarge!.copyWith(
-                            color: isSelected ? tokens.textPrimary : tokens.textSecondary,
-                            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                            fontSize: 13.5,
+                            color: isSelected
+                                ? tokens.textPrimary
+                                : tokens.textSecondary,
+                            fontWeight: FontWeight.w500,
                           ),
                       child: Text(labels[index]),
                     ),
@@ -89,10 +88,10 @@ class ZenSegmentedControl<T> extends StatelessWidget {
 
   Alignment _getAlignment() {
     final index = values.indexOf(groupValue);
+    if (values.length <= 1) return Alignment.center;
     if (values.length == 2) {
       return index == 0 ? Alignment.centerLeft : Alignment.centerRight;
     }
-    // General case: map index to -1.0 .. 1.0
     final step = 2.0 / (values.length - 1);
     return Alignment(-1.0 + (step * index), 0);
   }

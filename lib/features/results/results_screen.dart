@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/models/question_item.dart';
 import '../../core/theme/zen_design_tokens.dart';
 import '../../core/theme/zen_spacing.dart';
-import '../../core/widgets/zen_scaffold.dart';
-import '../../core/widgets/zen_progress_ring.dart';
+import '../../core/theme/zen_typography.dart';
 import '../../core/widgets/zen_button.dart';
+import '../../core/widgets/zen_card.dart';
+import '../../core/widgets/zen_progress_ring.dart';
+import '../../core/widgets/zen_scaffold.dart';
 
-class ResultsScreen extends StatefulWidget {
+class ResultsScreen extends ConsumerWidget {
   final String topic;
   final String difficulty;
   final int score;
   final int totalQuestions;
+  final int durationSeconds;
+  final String mode;
+  final List<SessionQuestionResult> resultsList;
 
   const ResultsScreen({
     super.key,
@@ -18,155 +25,348 @@ class ResultsScreen extends StatefulWidget {
     required this.difficulty,
     required this.score,
     required this.totalQuestions,
+    this.durationSeconds = 0,
+    this.mode = 'standard',
+    this.resultsList = const [],
   });
 
-  @override
-  State<ResultsScreen> createState() => _ResultsScreenState();
-}
+  int _computeBestStreak() {
+    int best = 0;
+    int current = 0;
+    for (final r in resultsList) {
+      if (r.isCorrect) {
+        current++;
+        if (current > best) best = current;
+      } else {
+        current = 0;
+      }
+    }
+    return best;
+  }
 
-class _ResultsScreenState extends State<ResultsScreen> with SingleTickerProviderStateMixin {
-  late AnimationController _staggerController;
-
-  @override
-  void initState() {
-    super.initState();
-    _staggerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1000),
-    );
-    _staggerController.forward();
+  String _computeAvgPace() {
+    if (resultsList.isEmpty) {
+      if (totalQuestions > 0 && durationSeconds > 0) {
+        return '${(durationSeconds / totalQuestions).toStringAsFixed(1)}s';
+      }
+      return '0.0s';
+    }
+    final totalMs = resultsList.fold<int>(0, (sum, r) => sum + r.elapsedMs);
+    final avgSec = (totalMs / resultsList.length) / 1000.0;
+    return '${avgSec.toStringAsFixed(1)}s';
   }
 
   @override
-  void dispose() {
-    _staggerController.dispose();
-    super.dispose();
-  }
-
-  Widget _buildStaggeredItem(int index, Widget child) {
-    final start = index * 0.1;
-    final end = start + 0.4;
-    
-    return FadeTransition(
-      opacity: Tween<double>(begin: 0, end: 1).animate(
-        CurvedAnimation(
-          parent: _staggerController,
-          curve: Interval(start, end > 1.0 ? 1.0 : end, curve: Curves.easeOut),
-        ),
-      ),
-      child: SlideTransition(
-        position: Tween<Offset>(begin: const Offset(0, 0.1), end: Offset.zero).animate(
-          CurvedAnimation(
-            parent: _staggerController,
-            curve: Interval(start, end > 1.0 ? 1.0 : end, curve: Curves.easeOutCubic),
-          ),
-        ),
-        child: child,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
-    final accuracy = widget.totalQuestions > 0 ? widget.score / widget.totalQuestions : 0.0;
-    
-    Color resultColor = accuracy >= 0.8 
-        ? tokens.success 
+    final accuracy = totalQuestions > 0 ? score / totalQuestions : 0.0;
+    final accuracyPct = (accuracy * 100).round();
+
+    final Color resultColor = accuracy >= 0.8
+        ? tokens.success
         : (accuracy >= 0.5 ? tokens.primary : tokens.error);
 
-    // Calculate XP earned (matching logic in ProgressService)
-    final xpEarned = (widget.score * 10) + ((widget.totalQuestions - widget.score) * 5);
+    final int baseXp = (score * 10) + ((totalQuestions - score) * 5);
+    final int xpEarned = mode == 'daily' ? baseXp + 50 : baseXp;
+    final String avgPace = _computeAvgPace();
+    final int bestStreak = _computeBestStreak();
 
     return ZenScaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: ZenSpacing.xxl),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildStaggeredItem(
-                0,
-                Text(
-                  'Session Complete',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    color: resultColor,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const SizedBox(height: ZenSpacing.huge),
-              _buildStaggeredItem(
-                1,
-                Center(
-                  child: ZenProgressRing(
-                    progress: accuracy,
-                    size: 200,
-                    strokeWidth: 16,
-                    activeColor: resultColor,
-                    centerChild: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(begin: 0, end: accuracy * 100),
-                      duration: const Duration(seconds: 1),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, value, child) {
-                        return FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            '${value.toInt()}%',
-                            style: Theme.of(context).textTheme.displayLarge?.copyWith(
-                              color: tokens.textPrimary,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: ZenSpacing.xl,
+                      vertical: ZenSpacing.xl,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Mono Eyebrow
+                        Text(
+                          'SESSION COMPLETE  ·  ${topic.toUpperCase()}',
+                          textAlign: TextAlign.center,
+                          style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                        ),
+                        const SizedBox(height: ZenSpacing.xl),
+
+                        // Flat ZenProgressRing with Newsreader w500 tabular %
+                        Center(
+                          child: ZenProgressRing(
+                            progress: accuracy,
+                            size: 168,
+                            strokeWidth: 6,
+                            activeColor: resultColor,
+                            centerChild: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '$accuracyPct%',
+                                  style: ZenTypography.tabular(
+                                    Theme.of(context)
+                                        .textTheme
+                                        .displayLarge!
+                                        .copyWith(
+                                          color: tokens.textPrimary,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                  ),
+                                ),
+                                Text(
+                                  'ACCURACY',
+                                  style: ZenTypography.monoEyebrow(
+                                    tokens.textSecondary,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        );
-                      },
+                        ),
+
+                        const SizedBox(height: ZenSpacing.xl),
+
+                        // 3-column hairline KPI strip
+                        ZenCard(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: ZenSpacing.md,
+                            horizontal: ZenSpacing.sm,
+                          ),
+                          child: IntrinsicHeight(
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: _KpiColumn(
+                                    label: 'SCORE',
+                                    value: '$score / $totalQuestions',
+                                    tokens: tokens,
+                                  ),
+                                ),
+                                VerticalDivider(
+                                  width: 1,
+                                  thickness: 1,
+                                  color: tokens.border,
+                                ),
+                                Expanded(
+                                  child: _KpiColumn(
+                                    label: 'AVG PACE',
+                                    value: avgPace,
+                                    tokens: tokens,
+                                  ),
+                                ),
+                                VerticalDivider(
+                                  width: 1,
+                                  thickness: 1,
+                                  color: tokens.border,
+                                ),
+                                Expanded(
+                                  child: _KpiColumn(
+                                    label: 'XP EARNED',
+                                    value: '+$xpEarned',
+                                    valueColor: tokens.primary,
+                                    tokens: tokens,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        if (bestStreak > 1) ...[
+                          const SizedBox(height: ZenSpacing.md),
+                          Text(
+                            'BEST SESSION STREAK: $bestStreak IN A ROW',
+                            textAlign: TextAlign.center,
+                            style: ZenTypography.tabular(
+                              ZenTypography.monoEyebrow(tokens.textSecondary),
+                            ),
+                          ),
+                        ],
+
+                        if (resultsList.isNotEmpty) ...[
+                          const SizedBox(height: ZenSpacing.xxl),
+                          Text(
+                            'QUESTION LEDGER',
+                            style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                          ),
+                          const SizedBox(height: ZenSpacing.sm),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: tokens.surface,
+                              borderRadius: ZenRadii.mdRadius,
+                              border: Border.all(color: tokens.border, width: 1),
+                            ),
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: resultsList.length,
+                              separatorBuilder: (_, __) => Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: tokens.border,
+                              ),
+                              itemBuilder: (context, index) {
+                                final item = resultsList[index];
+                                final sec = (item.elapsedMs / 1000.0)
+                                    .toStringAsFixed(1);
+                                final userStr = item.userAnswer?.toString() ?? 'SKIP';
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: ZenSpacing.md,
+                                    vertical: ZenSpacing.sm,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 28,
+                                        child: Text(
+                                          '${index + 1}'.padLeft(2, '0'),
+                                          style: ZenTypography.tabular(
+                                            ZenTypography.monoEyebrow(
+                                              tokens.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          item.prompt,
+                                          style: ZenTypography.tabular(
+                                            Theme.of(context)
+                                                .textTheme
+                                                .titleMedium!
+                                                .copyWith(
+                                                  color: tokens.textPrimary,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        item.isCorrect
+                                            ? '${item.correctAnswer}'
+                                            : '$userStr -> ${item.correctAnswer}',
+                                        style: ZenTypography.tabular(
+                                          Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium!
+                                              .copyWith(
+                                                color: item.isCorrect
+                                                    ? tokens.success
+                                                    : tokens.error,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: ZenSpacing.md),
+                                      SizedBox(
+                                        width: 44,
+                                        child: Text(
+                                          '${sec}s',
+                                          textAlign: TextAlign.right,
+                                          style: ZenTypography.tabular(
+                                            ZenTypography.monoEyebrow(
+                                              tokens.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: ZenSpacing.xxl),
-              _buildStaggeredItem(
-                2,
-                Text(
-                  '${widget.score} / ${widget.totalQuestions} Correct',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: tokens.textSecondary,
+
+                // Bottom Actions
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    ZenSpacing.xl,
+                    ZenSpacing.sm,
+                    ZenSpacing.xl,
+                    ZenSpacing.lg,
                   ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const SizedBox(height: ZenSpacing.lg),
-              _buildStaggeredItem(
-                3,
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.military_tech_rounded, color: tokens.primary, size: 28),
-                    const SizedBox(width: ZenSpacing.xs),
-                    Text(
-                      '+$xpEarned XP',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        color: tokens.primary,
-                        fontWeight: FontWeight.bold,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ZenButton(
+                          label: 'Back to Desk',
+                          variant: ZenButtonVariant.secondary,
+                          onPressed: () => context.go('/play'),
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: ZenSpacing.md),
+                      Expanded(
+                        child: ZenButton(
+                          label: 'Practice Again',
+                          variant: ZenButtonVariant.primary,
+                          onPressed: () {
+                            context.go(
+                              '/practice',
+                              extra: {
+                                'topic': topic,
+                                'difficulty': difficulty,
+                                'isTimed': mode == 'timed',
+                                'mode': mode,
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: ZenSpacing.huge),
-              _buildStaggeredItem(
-                4,
-                ZenButton(
-                  label: 'Continue',
-                  onPressed: () => context.go('/play'),
-                  variant: ZenButtonVariant.primary,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _KpiColumn extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final ZenDesignTokens tokens;
+
+  const _KpiColumn({
+    required this.label,
+    required this.value,
+    this.valueColor,
+    required this.tokens,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: ZenTypography.monoEyebrow(tokens.textSecondary),
+        ),
+        const SizedBox(height: ZenSpacing.xxs),
+        Text(
+          value,
+          style: ZenTypography.tabular(
+            Theme.of(context).textTheme.titleLarge!.copyWith(
+                  color: valueColor ?? tokens.textPrimary,
+                  fontWeight: FontWeight.w500,
+                ),
+          ),
+        ),
+      ],
     );
   }
 }

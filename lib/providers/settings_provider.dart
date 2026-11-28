@@ -5,12 +5,16 @@ import '../core/utils/haptics.dart';
 class AppSettings {
   final String defaultDifficulty;
   final int questionCount;
+  final int dailyGoal;
+  final bool autoAdvanceOnCorrect;
   final bool hapticsEnabled;
   final bool animationsEnabled;
 
   AppSettings({
     this.defaultDifficulty = 'easy',
     this.questionCount = 10,
+    this.dailyGoal = 20,
+    this.autoAdvanceOnCorrect = true,
     this.hapticsEnabled = true,
     this.animationsEnabled = true,
   });
@@ -18,12 +22,16 @@ class AppSettings {
   AppSettings copyWith({
     String? defaultDifficulty,
     int? questionCount,
+    int? dailyGoal,
+    bool? autoAdvanceOnCorrect,
     bool? hapticsEnabled,
     bool? animationsEnabled,
   }) {
     return AppSettings(
       defaultDifficulty: defaultDifficulty ?? this.defaultDifficulty,
       questionCount: questionCount ?? this.questionCount,
+      dailyGoal: dailyGoal ?? this.dailyGoal,
+      autoAdvanceOnCorrect: autoAdvanceOnCorrect ?? this.autoAdvanceOnCorrect,
       hapticsEnabled: hapticsEnabled ?? this.hapticsEnabled,
       animationsEnabled: animationsEnabled ?? this.animationsEnabled,
     );
@@ -46,6 +54,8 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     state = AppSettings(
       defaultDifficulty: prefs.getString('defaultDifficulty') ?? 'easy',
       questionCount: prefs.getInt('questionCount') ?? 10,
+      dailyGoal: prefs.getInt('dailyGoal') ?? 20,
+      autoAdvanceOnCorrect: prefs.getBool('autoAdvanceOnCorrect') ?? true,
       hapticsEnabled: haptics,
       animationsEnabled: prefs.getBool('animationsEnabled') ?? true,
     );
@@ -61,6 +71,18 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     state = state.copyWith(questionCount: count);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('questionCount', count);
+  }
+
+  Future<void> updateDailyGoal(int goal) async {
+    state = state.copyWith(dailyGoal: goal);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('dailyGoal', goal);
+  }
+
+  Future<void> toggleAutoAdvance(bool val) async {
+    state = state.copyWith(autoAdvanceOnCorrect: val);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('autoAdvanceOnCorrect', val);
   }
 
   Future<void> toggleHaptics(bool val) async {
