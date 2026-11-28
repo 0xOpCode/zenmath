@@ -16,6 +16,7 @@ class ScaffoldWithNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<ZenDesignTokens>()!;
+    final selectedIndex = _calculateSelectedIndex(context);
 
     return Scaffold(
       backgroundColor: tokens.background,
@@ -23,13 +24,15 @@ class ScaffoldWithNavBar extends StatelessWidget {
       body: child,
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 18),
           child: Container(
+            height: 60,
+            padding: const EdgeInsets.all(5),
             decoration: BoxDecoration(
               color: tokens.navBarSurface,
               borderRadius: ZenRadii.fullRadius,
               border: Border.all(
-                color: tokens.border,
+                color: tokens.borderStrong,
                 width: 1.0,
               ),
               boxShadow: const [
@@ -40,43 +43,51 @@ class ScaffoldWithNavBar extends StatelessWidget {
                 ),
               ],
             ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _NavBarItem(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _NavBarItem(
                     icon: Icons.play_arrow_outlined,
                     label: 'Play',
-                    isSelected: _calculateSelectedIndex(context) == 0,
+                    isSelected: selectedIndex == 0,
                     onTap: () {
-                      ZenHaptics.selection();
-                      context.go('/play');
+                      if (selectedIndex != 0) {
+                        ZenHaptics.selection();
+                        context.go('/play');
+                      }
                     },
                     tokens: tokens,
                   ),
-                  _NavBarItem(
+                ),
+                Expanded(
+                  child: _NavBarItem(
                     icon: Icons.history_outlined,
                     label: 'History',
-                    isSelected: _calculateSelectedIndex(context) == 1,
+                    isSelected: selectedIndex == 1,
                     onTap: () {
-                      ZenHaptics.selection();
-                      context.go('/history');
+                      if (selectedIndex != 1) {
+                        ZenHaptics.selection();
+                        context.go('/history');
+                      }
                     },
                     tokens: tokens,
                   ),
-                  _NavBarItem(
-                    icon: Icons.bar_chart_outlined,
+                ),
+                Expanded(
+                  child: _NavBarItem(
+                    icon: Icons.insights_outlined,
                     label: 'Stats',
-                    isSelected: _calculateSelectedIndex(context) == 2,
+                    isSelected: selectedIndex == 2,
                     onTap: () {
-                      ZenHaptics.selection();
-                      context.go('/stats');
+                      if (selectedIndex != 2) {
+                        ZenHaptics.selection();
+                        context.go('/stats');
+                      }
                     },
                     tokens: tokens,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -110,36 +121,43 @@ class _NavBarItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isSelected ? tokens.textPrimary : tokens.textSecondary;
+    final reduceMotion = ZenAnimations.shouldReduceMotion(context);
+    final duration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+    final inkColor = isSelected ? tokens.bandText : tokens.textSecondary;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: color, size: 22),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: color,
-                ),
-          ),
-          const SizedBox(height: 4),
-          AnimatedOpacity(
-            opacity: isSelected ? 1.0 : 0.0,
-            duration: ZenAnimations.tapFeedback,
-            curve: ZenAnimations.easeOutEditorial,
-            child: Container(
-              width: 16,
-              height: 2,
-              color: tokens.primary,
+      child: AnimatedContainer(
+        duration: duration,
+        curve: ZenAnimations.easeOutEditorial,
+        height: double.infinity,
+        decoration: BoxDecoration(
+          color: isSelected ? tokens.bandBackground : Colors.transparent,
+          borderRadius: ZenRadii.fullRadius,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: inkColor, size: 19),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: inkColor,
+                    ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

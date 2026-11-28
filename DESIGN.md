@@ -89,7 +89,7 @@ Use strictly for charts, topic dots, session accuracy classification, and inline
 
 ## 3. Typography (Serif for Soul, Sans for Utility, Mono for Cataloguing)
 
-Use `google_fonts` with three intentional families:
+Use bundled static TTF fonts in `assets/fonts/` (zero runtime network fetching, 100% offline) with three intentional families:
 
 | Role | Font Family | Weight(s) | Tracking & Leading | Usage |
 | :--- | :--- | :--- | :--- | :--- |
@@ -163,8 +163,19 @@ Use `google_fonts` with three intentional families:
 
 ### 6.3 Floating Pill Bottom Navigation (`ZenBottomNav`)
 - Solid `navBarSurface` fill (`#FAF9F5` light / `#141413` dark), `1px solid border`, pill radius (`999px`), optional `0 1px 2px rgba(20,20,19,0.04)` micro-shadow. **Zero `BackdropFilter`**.
-- 3 tabs (`Play`, `History`, `Stats`) with clean line/outline icons, `12px` `Plus Jakarta Sans` `w500` labels, and a `2px` terracotta underline rule (or `4px` terracotta dot) under the active tab.
+- 3 tabs (`Play`, `History`, `Stats`) with clean line/outline icons, `12px` `Plus Jakarta Sans` `w500` labels, and a sliding warm pill indicator under the active tab.
 - Route transitions: when pushing fullscreen routes (`/practice`, `/results`), shell hides smoothly with `250ms` ease-out.
+
+### 6.8 Custom Editorial Controls (`ZenSwitch`, `ZenChipRow`, `ZenToast`)
+- **`ZenSwitch`:** Custom pill toggle (`46px x 26px`) with `surfaceVariant` inactive track, `primary` active track, and `ZenHaptics.light()` tactile feedback. Replaces Material `Switch`.
+- **`ZenChipRow<T>`:** Horizontal wrap of `1px`-bordered pill chips (`surface` inactive, `bandBackground` / `bandText` active) for discrete numeric choices like Questions per Session (`10`, `15`, `20`) and Daily Goal (`10 Q`, `20 Q`, `30 Q`, `50 Q`). Replaces Material `DropdownButton`.
+- **`ZenToast`:** Floating editorial notification pill (`bandBackground` fill, `bandText` label, `1px` `borderStrong`) anchored above the bottom safe area, auto-dismissing after `2200ms`. Replaces Material `SnackBar`.
+
+### 6.9 Curriculum Index Homepage & Solid Heatmap
+- **Curriculum Index:** Home screen pairs the dark editorial band for Daily Practice with a clean `1px`-ruled Curriculum Index list of topics.
+- **Consistency Heatmap:** 28-day grid with `M T W T F S S` mono weekday headers and 5 solid, opaque warm pigment stops (zero alpha blending):
+  - Light mode: `#EAE7DC` (0), `#EFD2C3` (1..9), `#E5A98E` (10..19), `#D97757` (20..34), `#B45232` (>= 35).
+  - Dark mode: `#22211D` (0), `#4A2D23` (1..9), `#7C4432` (10..19), `#C96442` (20..34), `#E38A6D` (>= 35).
 
 ### 6.4 Bottom Sheets (`ZenBottomSheet`)
 - Solid `surface` (`#F0EEE6` / `#1C1B19`), top radius `24px`, `1px` top/side border (`border`), barrier scrim `#141413` at `35%` opacity (zero `BackdropFilter` blur).

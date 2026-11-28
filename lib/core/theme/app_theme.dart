@@ -67,6 +67,11 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: 'PlusJakartaSans',
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      hoverColor: Colors.transparent,
       scaffoldBackgroundColor: _darkTokens.background,
       primaryColor: _darkTokens.primary,
       dividerColor: _darkTokens.border,
@@ -99,6 +104,11 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
+      fontFamily: 'PlusJakartaSans',
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: Colors.transparent,
+      hoverColor: Colors.transparent,
       scaffoldBackgroundColor: _lightTokens.background,
       primaryColor: _lightTokens.primary,
       dividerColor: _lightTokens.border,
