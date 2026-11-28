@@ -64,7 +64,7 @@ class PlayScreen extends ConsumerWidget {
     String selectedDifficulty = ref.read(settingsProvider).defaultDifficulty;
 
     ZenBottomSheet.show(
-      context: context,
+      context,
       child: StatefulBuilder(
         builder: (context, setState) {
           return Column(
@@ -92,13 +92,10 @@ class PlayScreen extends ConsumerWidget {
               ),
               const SizedBox(height: ZenSpacing.md),
               ZenSegmentedControl<String>(
-                selectedValue: selectedDifficulty,
+                groupValue: selectedDifficulty,
                 onValueChanged: (val) => setState(() => selectedDifficulty = val),
-                segments: const {
-                  'easy': 'Easy',
-                  'medium': 'Medium',
-                  'hard': 'Hard',
-                },
+                values: const ['easy', 'medium', 'hard'],
+                labels: const ['Easy', 'Medium', 'Hard'],
               ),
               const SizedBox(height: ZenSpacing.xl),
               ZenButton(
