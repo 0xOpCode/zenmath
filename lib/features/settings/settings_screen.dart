@@ -354,7 +354,6 @@ class SettingsScreen extends ConsumerWidget {
                         title: 'Auto-Check for Updates',
                         subtitle: 'Check GitHub Releases on launch',
                         value: settings.autoCheckUpdates,
-                        tokens: tokens,
                         onChanged: (val) => ref
                             .read(settingsProvider.notifier)
                             .updateAutoCheckUpdates(val),
@@ -364,7 +363,6 @@ class SettingsScreen extends ConsumerWidget {
                         title: 'Silent Auto-Updates (Android 12+)',
                         subtitle: 'Download and install in background',
                         value: settings.silentAutoUpdate,
-                        tokens: tokens,
                         onChanged: (val) async {
                           if (!val) {
                             await ref
