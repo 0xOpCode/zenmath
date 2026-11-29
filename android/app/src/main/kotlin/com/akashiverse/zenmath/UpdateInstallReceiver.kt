@@ -14,10 +14,10 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         )
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             val confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                intent.getParcelableExtra(PackageInstaller.EXTRA_INTENT, Intent::class.java)
+                intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
             } else {
                 @Suppress("DEPRECATION")
-                intent.getParcelableExtra<Intent>(PackageInstaller.EXTRA_INTENT)
+                intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
             }
             if (confirmIntent != null) {
                 confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
