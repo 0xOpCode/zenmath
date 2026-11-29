@@ -4,11 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../core/models/question_item.dart';
 import '../../core/models/xp_calculator.dart';
+import '../../core/services/platform_bridge.dart';
+import '../../core/services/update_service.dart';
 import '../../core/theme/zen_design_tokens.dart';
 import '../../core/theme/zen_spacing.dart';
 import '../../core/theme/zen_typography.dart';
 import '../../core/utils/animations.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/update_prompt_sheet.dart';
 import '../../core/widgets/zen_bottom_sheet.dart';
 import '../../core/widgets/zen_button.dart';
 import '../../core/widgets/zen_card.dart';
@@ -28,7 +31,56 @@ class PlayScreen extends ConsumerStatefulWidget {
 }
 
 class _PlayScreenState extends ConsumerState<PlayScreen> {
+  static bool _checkedUpdateThisSession = false;
   final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkForUpdatesOnLaunch();
+    });
+  }
+
+  Future<void> _checkForUpdatesOnLaunch() async {
+    if (_checkedUpdateThisSession) return;
+    final settings = ref.read(settingsProvider);
+    if (!settings.autoCheckUpdates) return;
+
+    final snoozedUntil = settings.updateSnoozedUntilMs;
+    if (snoozedUntil != null &&
+        DateTime.now().millisecondsSinceEpoch < snoozedUntil) {
+      return;
+    }
+
+    _checkedUpdateThisSession = true;
+
+    try {
+      final appInfo = await PlatformBridge.getAppInfo();
+      final release = await UpdateService.checkForUpdate(
+        currentVersion: appInfo.versionName,
+      );
+      if (release != null &&
+          release.tagName != settings.skippedUpdateTag &&
+          mounted) {
+        if (settings.silentAutoUpdate &&
+            appInfo.sdkInt >= 31 &&
+            appInfo.isSelfInstaller &&
+            await PlatformBridge.canRequestPackageInstalls()) {
+          final path = await UpdateService.downloadApk(release.apkDownloadUrl);
+          await PlatformBridge.installApk(path, commitOnStop: true);
+        } else if (mounted) {
+          await UpdatePromptSheet.show(
+            context,
+            release: release,
+            ref: ref,
+          );
+        }
+      }
+    } catch (_) {
+      // Silent failure on background launch check
+    }
+  }
 
   @override
   void dispose() {
@@ -1023,15 +1075,20 @@ class _PlayScreenState extends ConsumerState<PlayScreen> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: isDone
-                                            ? tokens.cactus.withValues(alpha: 0.2)
-                                            : tokens.primary
-                                                .withValues(alpha: 0.2),
+                                            ? const Color(0xFF5E7245)
+                                            : const Color(0xFFC96442),
                                         borderRadius: ZenRadii.xsRadius,
+                                        border: Border.all(
+                                          color: isDone
+                                              ? const Color(0xFF788C5D)
+                                              : tokens.primary,
+                                          width: 1.0,
+                                        ),
                                       ),
                                       child: Text(
                                         isDone ? 'COMPLETED' : '+50 XP',
                                         style: ZenTypography.monoEyebrow(
-                                          isDone ? tokens.cactus : tokens.primary,
+                                          const Color(0xFFFAF9F5),
                                         ),
                                       ),
                                     ),
