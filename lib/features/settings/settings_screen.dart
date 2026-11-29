@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/services/platform_bridge.dart';
+import '../../core/services/update_service.dart';
 import '../../core/theme/zen_design_tokens.dart';
 import '../../core/theme/zen_spacing.dart';
 import '../../core/theme/zen_typography.dart';
 import '../../core/utils/haptics.dart';
+import '../../core/widgets/update_prompt_sheet.dart';
 import '../../core/widgets/zen_bottom_sheet.dart';
 import '../../core/widgets/zen_button.dart';
 import '../../core/widgets/zen_card.dart';
@@ -81,46 +85,49 @@ class SettingsScreen extends ConsumerWidget {
 
                 // APPEARANCE
                 _sectionEyebrow(tokens, 'APPEARANCE'),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _ThemePreviewCard(
-                        title: 'Warm Paper',
-                        subtitle: 'Light',
-                        previewBg: const Color(0xFFFAF9F5),
-                        previewInk: const Color(0xFF141413),
-                        previewMuted: const Color(0xFF6B6A65),
-                        previewBorder: const Color(0xFFE6E4DC),
-                        isSelected: !isDark,
-                        tokens: tokens,
-                        onTap: () {
-                          if (isDark) {
-                            ZenHaptics.selection();
-                            ref.read(themeModeProvider.notifier).toggleTheme();
-                          }
-                        },
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _ThemePreviewCard(
+                          title: 'Warm Paper',
+                          subtitle: 'Light',
+                          previewBg: const Color(0xFFFAF9F5),
+                          previewInk: const Color(0xFF141413),
+                          previewMuted: const Color(0xFF6B6A65),
+                          previewBorder: const Color(0xFFE6E4DC),
+                          isSelected: !isDark,
+                          tokens: tokens,
+                          onTap: () {
+                            if (isDark) {
+                              ZenHaptics.selection();
+                              ref.read(themeModeProvider.notifier).toggleTheme();
+                            }
+                          },
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: ZenSpacing.md),
-                    Expanded(
-                      child: _ThemePreviewCard(
-                        title: 'Warm Charcoal',
-                        subtitle: 'Dark',
-                        previewBg: const Color(0xFF141413),
-                        previewInk: const Color(0xFFFAF9F5),
-                        previewMuted: const Color(0xFFA3A199),
-                        previewBorder: const Color(0xFF2B2A27),
-                        isSelected: isDark,
-                        tokens: tokens,
-                        onTap: () {
-                          if (!isDark) {
-                            ZenHaptics.selection();
-                            ref.read(themeModeProvider.notifier).toggleTheme();
-                          }
-                        },
+                      const SizedBox(width: ZenSpacing.md),
+                      Expanded(
+                        child: _ThemePreviewCard(
+                          title: 'Warm Charcoal',
+                          subtitle: 'Dark',
+                          previewBg: const Color(0xFF141413),
+                          previewInk: const Color(0xFFFAF9F5),
+                          previewMuted: const Color(0xFFA3A199),
+                          previewBorder: const Color(0xFF2B2A27),
+                          isSelected: isDark,
+                          tokens: tokens,
+                          onTap: () {
+                            if (!isDark) {
+                              ZenHaptics.selection();
+                              ref.read(themeModeProvider.notifier).toggleTheme();
+                            }
+                          },
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
 
                 const SizedBox(height: ZenSpacing.xxl),
@@ -331,12 +338,267 @@ class SettingsScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+
+                const SizedBox(height: ZenSpacing.xxl),
+
+                // UPDATES
+                _sectionEyebrow(tokens, 'UPDATES'),
+                ZenCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ZenSpacing.lg,
+                    vertical: ZenSpacing.sm,
+                  ),
+                  child: Column(
+                    children: [
+                      _SwitchRow(
+                        title: 'Auto-Check for Updates',
+                        subtitle: 'Check GitHub Releases on launch',
+                        value: settings.autoCheckUpdates,
+                        tokens: tokens,
+                        onChanged: (val) => ref
+                            .read(settingsProvider.notifier)
+                            .updateAutoCheckUpdates(val),
+                      ),
+                      Divider(height: 1, color: tokens.border),
+                      _SwitchRow(
+                        title: 'Silent Auto-Updates (Android 12+)',
+                        subtitle: 'Download and install in background',
+                        value: settings.silentAutoUpdate,
+                        tokens: tokens,
+                        onChanged: (val) async {
+                          if (!val) {
+                            await ref
+                                .read(settingsProvider.notifier)
+                                .updateSilentAutoUpdate(false);
+                            return;
+                          }
+                          final canInstall =
+                              await PlatformBridge.canRequestPackageInstalls();
+                          if (!canInstall) {
+                            if (context.mounted) {
+                              await UpdatePromptSheet.showPermissionSheet(
+                                context,
+                              );
+                            }
+                            return;
+                          }
+                          await ref
+                              .read(settingsProvider.notifier)
+                              .updateSilentAutoUpdate(true);
+                        },
+                      ),
+                      Divider(height: 1, color: tokens.border),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () async {
+                          ZenHaptics.light();
+                          try {
+                            final info = await PlatformBridge.getAppInfo();
+                            final release = await UpdateService.checkForUpdate(
+                              currentVersion: info.versionName,
+                            );
+                            if (!context.mounted) return;
+                            if (release != null) {
+                              await UpdatePromptSheet.show(
+                                context,
+                                release: release,
+                                ref: ref,
+                              );
+                            } else {
+                              ZenToast.show(
+                                context,
+                                'You are on the latest version',
+                              );
+                            }
+                          } catch (_) {
+                            if (context.mounted) {
+                              ZenToast.show(
+                                context,
+                                'Could not check for updates',
+                              );
+                            }
+                          }
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: ZenSpacing.md,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Check for Updates',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(color: tokens.textPrimary),
+                              ),
+                              const SizedBox(width: ZenSpacing.md),
+                              FutureBuilder<
+                                  ({
+                                    String versionName,
+                                    int versionCode,
+                                    int sdkInt,
+                                    bool isSelfInstaller
+                                  })>(
+                                future: PlatformBridge.getAppInfo(),
+                                builder: (context, snapshot) {
+                                  final versionText = snapshot.hasData
+                                      ? 'v${snapshot.data!.versionName}'
+                                      : 'v1.0.x';
+                                  return Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        versionText,
+                                        style: ZenTypography.monoEyebrow(
+                                          tokens.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: ZenSpacing.xs),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: tokens.textSecondary,
+                                        size: 18,
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: ZenSpacing.xxl),
+
+                // DEVELOPER
+                _sectionEyebrow(tokens, 'DEVELOPER'),
+                ZenCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ZenSpacing.lg,
+                    vertical: ZenSpacing.sm,
+                  ),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: ZenSpacing.md,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Akashdeep',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(color: tokens.textPrimary),
+                            ),
+                            Text(
+                              "B.Tech CSE '30",
+                              style: ZenTypography.monoEyebrow(
+                                tokens.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, color: tokens.border),
+                      _DeveloperLinkRow(
+                        label: 'Email',
+                        value: 'liebert080@gmail.com',
+                        tokens: tokens,
+                        onTap: () => _openExternalUrl(
+                          context,
+                          'mailto:liebert080@gmail.com',
+                        ),
+                      ),
+                      Divider(height: 1, color: tokens.border),
+                      _DeveloperLinkRow(
+                        label: 'GitHub',
+                        value: '0xOpCode',
+                        tokens: tokens,
+                        onTap: () => _openExternalUrl(
+                          context,
+                          'https://github.com/0xOpCode',
+                        ),
+                      ),
+                      Divider(height: 1, color: tokens.border),
+                      _DeveloperLinkRow(
+                        label: 'Repository',
+                        value: '0xOpCode/zenmath',
+                        tokens: tokens,
+                        onTap: () => _openExternalUrl(
+                          context,
+                          'https://github.com/0xOpCode/zenmath',
+                        ),
+                      ),
+                      Divider(height: 1, color: tokens.border),
+                      _DeveloperLinkRow(
+                        label: 'Instagram',
+                        value: '@akashiverse',
+                        tokens: tokens,
+                        onTap: () => _openExternalUrl(
+                          context,
+                          'https://instagram.com/akashiverse',
+                        ),
+                      ),
+                      Divider(height: 1, color: tokens.border),
+                      _DeveloperLinkRow(
+                        label: 'LinkedIn',
+                        value: 'akashdeepv',
+                        tokens: tokens,
+                        onTap: () => _openExternalUrl(
+                          context,
+                          'https://www.linkedin.com/in/akashdeepv/',
+                        ),
+                      ),
+                      Divider(height: 1, color: tokens.border),
+                      _DeveloperLinkRow(
+                        label: 'Telegram',
+                        value: '@justliebertjohan',
+                        tokens: tokens,
+                        onTap: () => _openExternalUrl(
+                          context,
+                          'https://t.me/justliebertjohan',
+                        ),
+                      ),
+                      Divider(height: 1, color: tokens.border),
+                      _DeveloperLinkRow(
+                        label: 'Discord',
+                        value: '@justliebertjohan',
+                        tokens: tokens,
+                        onTap: () async {
+                          ZenHaptics.light();
+                          await Clipboard.setData(
+                            const ClipboardData(text: '@justliebertjohan'),
+                          );
+                          if (context.mounted) {
+                            ZenToast.show(context, 'Discord handle copied');
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _openExternalUrl(BuildContext context, String url) async {
+    ZenHaptics.light();
+    final opened = await PlatformBridge.openUrl(url);
+    if (!opened && context.mounted) {
+      ZenToast.show(context, 'Could not open link');
+    }
   }
 
   Widget _sectionEyebrow(ZenDesignTokens tokens, String title) {
@@ -561,6 +823,7 @@ class _ThemePreviewCard extends StatelessWidget {
                 ],
               ),
             ),
+            const Spacer(),
             const SizedBox(height: ZenSpacing.md),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -571,12 +834,16 @@ class _ThemePreviewCard extends StatelessWidget {
                     children: [
                       Text(
                         title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
                               color: tokens.textPrimary,
                             ),
                       ),
                       Text(
                         subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: tokens.textSecondary,
                             ),
@@ -698,6 +965,64 @@ class _ChipRowSetting<T> extends StatelessWidget {
           onChanged: onChanged,
         ),
       ],
+    );
+  }
+}
+
+class _DeveloperLinkRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final ZenDesignTokens tokens;
+  final VoidCallback onTap;
+
+  const _DeveloperLinkRow({
+    required this.label,
+    required this.value,
+    required this.tokens,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: ZenSpacing.md),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              label,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: tokens.textPrimary,
+                  ),
+            ),
+            const SizedBox(width: ZenSpacing.md),
+            Flexible(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      value,
+                      textAlign: TextAlign.right,
+                      overflow: TextOverflow.ellipsis,
+                      style: ZenTypography.monoEyebrow(tokens.textSecondary),
+                    ),
+                  ),
+                  const SizedBox(width: ZenSpacing.xs),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: tokens.textSecondary,
+                    size: 18,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
